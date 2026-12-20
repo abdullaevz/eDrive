@@ -257,6 +257,34 @@ class DriveConnectionService @Inject constructor(
         }
     }
 
+    /**
+     * Hesab menyusundan bərpa faylları: daxil edilən cari açar yoxlanılır və sənədlərə yazılacaq başlıq qaytarılır
+     * (açarın özünü çağıran tərəf saxlayır). Şəbəkə varsa və Drive-dakı başlıq eyni vault-undursa, o götürülür —
+     * köhnə nüsxəli cihaz köhnə açarlı sənəd yaratmasın. Şəbəkə yoxdursa yerli başlıq istifadə olunur.
+     * @throws AccountException açar yanlışdırsa və ya vault yoxdursa
+     */
+    suspend fun prepareRecoveryExport(securityKey: CharArray): VaultHeader = withContext(Dispatchers.IO) {
+        try {
+            val userId = session.requireUser().userId
+            val local = vaults.header(userId) ?: throw AccountException("Bu hesabın vault-u yoxdur")
+            val user = users.byId(userId)
+            var header = local
+            if (user != null && user.isDriveReady) {
+                try {
+                    monitor.readRemote(user)?.takeIf { it.keyId == local.keyId }?.let { header = it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.w("vault", "Drive-dakı vault oxunmadı, yerli başlıqla davam edilir", e)
+                }
+            }
+            vaults.unlock(header, securityKey.copyOf()).wipe() // açar yanlışdırsa AccountException
+            header
+        } finally {
+            securityKey.wipe()
+        }
+    }
+
     /** Ayrılma zamanı itəcək fayllar: hələ Drive-a çatmamış olanlar (LOCAL-lar bilərəkdən sayılmır). */
     suspend fun unsyncedCount(): Int {
         val userId = session.requireUser().userId

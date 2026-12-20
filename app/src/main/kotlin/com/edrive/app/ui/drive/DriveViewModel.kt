@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edrive.app.data.AccountException
 import com.edrive.app.data.AccountRepository
-import com.edrive.app.data.RecoveryFile
 import com.edrive.app.data.Session
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.data.vault.DriveConnectionService
@@ -23,7 +22,7 @@ import com.edrive.app.drive.DriveConsentRequired
 import com.edrive.app.ui.userMessage
 import com.edrive.app.security.BiometricGate
 import com.edrive.app.util.AppLog
-import com.edrive.app.util.pdf.RecoveryDocuments
+import com.edrive.app.util.pdf.RecoveryExport
 import com.edrive.crypto.VaultHeader
 import com.edrive.crypto.wipe
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -68,6 +67,8 @@ sealed interface VaultPrompt {
     data object UnlockLocal : VaultPrompt
     /** Ayarlarda açarın dəyişdirilməsi. */
     data object ChangeKey : VaultPrompt
+    /** Hesab menyusundan bərpa fayllarını yenidən saxlamaq: cari açar təsdiqlənir. */
+    data object ExportRecovery : VaultPrompt
     /**
      * Bərpa faylından vault-un bərpası. [drive] — Drive-da vault.json yoxdur və Drive hələ qoşulmayıb;
      * `null` — vault bağlıdır (Drive qoşuludur).
@@ -88,9 +89,8 @@ data class DriveUi(
     val promptError: String? = null,
     /** Təhlükəsizlik açarı sənədi saxlanmağı gözləyir (yeni vault və ya açar dəyişməsindən sonra). */
     val keyDocumentPending: Boolean = false,
+    /** Açar sənədi və bərpa faylı saxlanılıb: göstəriləcək yer. Saxlanana qədər pəncərə bağlanmır. */
     val keyDocumentSavedAs: String? = null,
-    /** Bərpa faylı (JSON) saxlanılıb. */
-    val recoveryFileSavedAs: String? = null,
     /** Bərpa dialoqunda seçilmiş fayl. */
     val recoveryFileName: String? = null,
     /** Ayrılma təsdiqi: hələ Drive-a yüklənməmiş faylların sayı. */
@@ -202,6 +202,10 @@ class DriveViewModel @Inject constructor(
                         offerKeyDocument(user.value?.driveEmail.orEmpty(), header, key)
                         message("Təhlükəsizlik açarı dəyişdirildi")
                     }
+                    VaultPrompt.ExportRecovery -> {
+                        val header = connection.prepareRecoveryExport(key.toCharArray())
+                        offerKeyDocument(user.value?.driveEmail.orEmpty(), header, key)
+                    }
                     is VaultPrompt.RestoreFile -> Unit // ayrıca dialoq: submitRestore
                 }
                 _ui.update { it.copy(prompt = null) }
@@ -284,41 +288,35 @@ class DriveViewModel @Inject constructor(
 
     fun startKeyChange() = _ui.update { it.copy(prompt = VaultPrompt.ChangeKey, promptError = null) }
 
-    fun saveKeyDocument(context: Context, uri: Uri) {
+    /** Hesab menyusundan: cari açar təsdiqlənəndən sonra açar sənədi və bərpa faylı saxlanır ([submitKey]). */
+    fun startExportRecovery() = _ui.update { it.copy(prompt = VaultPrompt.ExportRecovery, promptError = null) }
+
+    /**
+     * Açar sənədini (PDF) və bərpa faylını (JSON) birlikdə saxlayır: [treeUri] `null` — `Download/eDrive-berpa/`,
+     * əks halda seçilmiş qovluq. İkisi də yazılmayınca pəncərə bağlanmır.
+     */
+    fun saveRecoveryDocuments(context: Context, treeUri: Uri?) {
         val doc = keyDocument ?: return
+        if (_ui.value.busy) return
         viewModelScope.launch {
+            _ui.update { it.copy(busy = true) }
             try {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)!!.use { RecoveryDocuments.writeSecurityKey(it, doc.email, doc.key, doc.header) }
-                }
-                _ui.update { it.copy(keyDocumentSavedAs = uri.lastPathSegment?.substringAfterLast('/') ?: "eDrive açar.pdf") }
+                val where = withContext(Dispatchers.IO) { RecoveryExport.save(context, treeUri, doc.email, doc.key, doc.header) }
+                _ui.update { it.copy(keyDocumentSavedAs = where) }
             } catch (e: Exception) {
-                message(friendly(e))
+                message("Saxlamaq alınmadı: ${friendly(e)}")
+            } finally {
+                _ui.update { it.copy(busy = false) }
             }
         }
     }
 
-    /** Bərpa faylı (JSON): vault başlığı və açar (açıq mətnlə) — [com.edrive.app.data.RecoveryFile]. */
-    fun saveRecoveryFile(context: Context, uri: Uri) {
-        val doc = keyDocument ?: return
-        viewModelScope.launch {
-            try {
-                val json = RecoveryFile(securityKey = String(doc.key), vault = doc.header).toJson()
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                }
-                _ui.update { it.copy(recoveryFileSavedAs = uri.lastPathSegment?.substringAfterLast('/') ?: "eDrive-berpa.json") }
-            } catch (e: Exception) {
-                message(friendly(e))
-            }
-        }
-    }
-
-    /** Sənəd pəncərəsi bağlanır, açar yaddaşdan silinir. */
+    /** Sənəd pəncərəsi yalnız saxlanandan sonra bağlanır; açar yaddaşdan silinir. */
     fun closeKeyDocument() {
+        if (_ui.value.keyDocumentSavedAs == null) return
         keyDocument?.key?.wipe()
         keyDocument = null
-        _ui.update { it.copy(keyDocumentPending = false, keyDocumentSavedAs = null, recoveryFileSavedAs = null) }
+        _ui.update { it.copy(keyDocumentPending = false, keyDocumentSavedAs = null) }
     }
 
     /** Ayrılmadan əvvəl: neçə fayl hələ Drive-a çatmayıb (onlar itəcək). */
@@ -345,7 +343,7 @@ class DriveViewModel @Inject constructor(
     private fun offerKeyDocument(email: String, header: VaultHeader, key: String) {
         keyDocument?.key?.wipe()
         keyDocument = KeyDocument(email, header, key.toCharArray())
-        _ui.update { it.copy(keyDocumentPending = true, keyDocumentSavedAs = null, recoveryFileSavedAs = null) }
+        _ui.update { it.copy(keyDocumentPending = true, keyDocumentSavedAs = null) }
     }
 
     private suspend fun handle(r: ConnectOutcome) {

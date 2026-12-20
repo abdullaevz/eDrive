@@ -49,6 +49,7 @@ import com.edrive.app.ui.auth.InfoBox
 import com.edrive.app.ui.components.EField
 import com.edrive.app.ui.components.VaultMark
 import com.edrive.app.ui.theme.EColors
+import com.edrive.app.util.pdf.RecoveryExport
 import kotlin.math.roundToInt
 
 /** Təhlükəsizlik açarı dialoqu — yaratma, daxil etmə, lokal açma və dəyişmə üçün eyni forma. */
@@ -83,6 +84,8 @@ fun SecurityKeyDialog(
         VaultPrompt.ChangeKey -> "Təhlükəsizlik açarını dəyiş" to
             "Fayllar yenidən şifrələnmir — yalnız açar dəyişir. Digər cihazlar dəyişikliyi görəndə yeni açarı soruşacaq. " +
             "Köhnə açar sənədini məhv edin."
+        VaultPrompt.ExportRecovery -> "Bərpa fayllarını saxla" to
+            "Cari Təhlükəsizlik açarını daxil edin. Açar və vault.json-un nüsxəsi açar sənədinə (PDF) və bərpa faylına (JSON) yazılacaq."
         is VaultPrompt.RestoreFile -> "" to "" // ayrıca dialoq: RestoreFileDialog
     }
     AlertDialog(
@@ -196,42 +199,54 @@ private fun StrengthBar(strength: SecurityKeyPolicy.Strength, visible: Boolean) 
     }
 }
 
-/** Yeni açar sənədi: açar + vault.json nüsxəsi. Bağlananda açar yaddaşdan silinir. */
+/**
+ * Açar sənədi (PDF) və bərpa faylı (JSON) birlikdə saxlanılır. Saxlanana qədər pəncərə bağlanmır ("sonra" yoxdur).
+ * [downloadsAvailable] — `Download/eDrive-berpa/`-ya birbaşa (Android 10+); əks halda qovluq seçilir.
+ * Bağlananda açar yaddaşdan silinir.
+ */
 @Composable
 fun KeyDocumentDialog(
     savedAs: String?,
-    recoveryFileSavedAs: String?,
-    onSave: () -> Unit,
-    onSaveRecoveryFile: () -> Unit,
+    busy: Boolean,
+    downloadsAvailable: Boolean,
+    onSaveDownloads: () -> Unit,
+    onPickFolder: () -> Unit,
     onClose: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = {},
         containerColor = EColors.Bg2,
         icon = { Icon(Icons.Outlined.Download, null, tint = EColors.Accent) },
-        title = { Text("Açar sənədini saxlayın") },
+        title = { Text("Bərpa fayllarını saxlayın") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Sənəddə Təhlükəsizlik açarı və vault.json-un nüsxəsi olacaq — o, Drive-dakı faylları tək başına aça bilər. " +
-                        "Çap edib təhlükəsiz yerdə saxlayın; Google Şəkillərə və ya Drive-a sinxronlaşan qovluqda saxlamayın.",
+                    "İki fayl birlikdə saxlanılır: açar sənədi (PDF) və bərpa faylı (JSON). İkisində də Təhlükəsizlik açarı və vault.json-un nüsxəsi var — " +
+                        "Drive-dakı faylları tək başına aça bilərlər. Drive-dakı vault.json itsə və ya korlansa, tətbiq onu bərpa faylından bərpa edir.",
                     color = EColors.Muted, fontSize = 14.sp,
                 )
-                if (savedAs != null) InfoBox(Icons.Outlined.CheckCircle, EColors.Accent, "Saxlanıldı: $savedAs")
-                else InfoBox(Icons.Outlined.WarningAmber, EColors.Amber, "Sənədsiz açarı unutsanız, fayllarınız bərpa olunmayacaq.")
                 Text(
-                    "Bərpa faylı (JSON) də açarı və vault.json-u ehtiva edir: Drive-dakı vault.json itsə və ya korlansa, tətbiq onu bu fayldan bərpa edir. " +
-                        "Onu da eyni qaydada təhlükəsiz yerdə saxlayın.",
+                    "Onları təhlükəsiz yerdə saxlayın (PDF-i çap edin). Telefonun buludla sinxronlaşdırdığı qovluqda (Google Şəkillər, Drive, OneDrive və s.) saxlamayın.",
                     color = EColors.Muted, fontSize = 14.sp,
                 )
-                if (recoveryFileSavedAs != null) InfoBox(Icons.Outlined.CheckCircle, EColors.Accent, "Bərpa faylı saxlanıldı: $recoveryFileSavedAs")
-                TextButton(onClick = onSaveRecoveryFile) {
-                    Text(if (recoveryFileSavedAs == null) "Bərpa faylı saxla (JSON)" else "Bərpa faylını yenidən saxla", color = EColors.Accent)
-                }
+                if (savedAs != null) InfoBox(Icons.Outlined.CheckCircle, EColors.Accent, "Saxlanıldı: $savedAs (PDF və JSON)")
+                else InfoBox(Icons.Outlined.WarningAmber, EColors.Amber, "Saxlamadan davam etmək olmaz: açarı unutsanız və fayllar olmasa, fayllarınız bərpa olunmayacaq.")
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = EColors.Accent)
             }
         },
-        confirmButton = { TextButton(onClick = onSave) { Text(if (savedAs == null) "PDF saxla" else "Yenidən saxla", color = EColors.Accent) } },
-        dismissButton = { TextButton(onClick = onClose) { Text(if (savedAs == null) "Sonra" else "Bağla", color = EColors.Muted) } },
+        confirmButton = {
+            if (savedAs == null) {
+                TextButton(onClick = if (downloadsAvailable) onSaveDownloads else onPickFolder, enabled = !busy) {
+                    Text(if (downloadsAvailable) "Saxla: Download/${RecoveryExport.FOLDER}" else "Qovluq seç və saxla", color = EColors.Accent)
+                }
+            } else {
+                TextButton(onClick = onClose, enabled = !busy) { Text("Bağla", color = EColors.Accent) }
+            }
+        },
+        dismissButton = {
+            if (savedAs != null) TextButton(onClick = onPickFolder, enabled = !busy) { Text("Başqa yerə də saxla", color = EColors.Muted) }
+            else if (downloadsAvailable) TextButton(onClick = onPickFolder, enabled = !busy) { Text("Başqa qovluq seç", color = EColors.Muted) }
+        },
     )
 }
 

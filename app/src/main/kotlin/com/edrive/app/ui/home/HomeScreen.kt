@@ -180,13 +180,9 @@ fun HomeRoute(
             driveVm.onAccountPicked(r.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME))
         }
     }
-    val saveKeyPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+    val pickSaveFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         driveVm.endExternalUi()
-        if (uri != null) driveVm.saveKeyDocument(context, uri)
-    }
-    val saveRecoveryFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        driveVm.endExternalUi()
-        if (uri != null) driveVm.saveRecoveryFile(context, uri)
+        if (uri != null) driveVm.saveRecoveryDocuments(context, uri)
     }
     val pickRecoveryFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         driveVm.endExternalUi()
@@ -401,6 +397,7 @@ fun HomeRoute(
                 onSync = { vm.sync() },
                 onBiometric = { on -> driveVm.setBiometric(activity, on) },
                 onChangeKey = { showAccount = false; driveVm.startKeyChange() },
+                onExportRecovery = { showAccount = false; driveVm.startExportRecovery() },
                 onLock = { showAccount = false; vm.lock() },
                 onExportLog = {
                     vm.beginExternalUi()
@@ -434,14 +431,12 @@ fun HomeRoute(
     if (drive.keyDocumentPending) {
         KeyDocumentDialog(
             savedAs = drive.keyDocumentSavedAs,
-            recoveryFileSavedAs = drive.recoveryFileSavedAs,
-            onSave = {
+            busy = drive.busy,
+            downloadsAvailable = com.edrive.app.util.pdf.RecoveryExport.downloadsAvailable,
+            onSaveDownloads = { driveVm.saveRecoveryDocuments(context, null) },
+            onPickFolder = {
                 driveVm.beginExternalUi()
-                saveKeyPdf.launch("eDrive-tehlukesizlik-acari.pdf")
-            },
-            onSaveRecoveryFile = {
-                driveVm.beginExternalUi()
-                saveRecoveryFile.launch("eDrive-berpa.json")
+                pickSaveFolder.launch(null)
             },
             onClose = driveVm::closeKeyDocument,
         )

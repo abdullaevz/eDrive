@@ -36,6 +36,12 @@ class RecoveryFileTest {
         assertEquals(header, parsed.vault)
     }
 
+    @Test fun exportFileNamesAreStampedAndDistinct() {
+        val (pdf, json) = com.edrive.app.util.pdf.RecoveryExport.fileNames(java.util.Date(0))
+        assertEquals(true, pdf.startsWith("eDrive-tehlukesizlik-acari-") && pdf.endsWith(".pdf"))
+        assertEquals(true, json.startsWith("eDrive-berpa-") && json.endsWith(".json"))
+    }
+
     @Test fun garbageIsRejected() {
         assertThrows(IllegalArgumentException::class.java) { RecoveryFile.parse("bu json deyil") }
         assertThrows(IllegalArgumentException::class.java) { RecoveryFile.parse("{}") }

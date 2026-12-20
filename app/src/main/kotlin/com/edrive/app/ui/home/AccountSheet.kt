@@ -68,6 +68,7 @@ fun AccountSheetContent(
     onLock: () -> Unit,
     onExportLog: () -> Unit = {},
     onChangeKey: () -> Unit = {},
+    onExportRecovery: () -> Unit = {},
 ) {
     val connected = user?.isDriveReady == true
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -153,6 +154,11 @@ fun AccountSheetContent(
                 Icon(Icons.Outlined.Key, null, tint = EColors.Accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Təhlükəsizlik açarını dəyiş", color = EColors.Text)
+            }
+            OutlinedButton(onClick = onExportRecovery, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Icon(Icons.Outlined.Key, null, tint = EColors.Accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Bərpa fayllarını saxla (PDF + JSON)", color = EColors.Text)
             }
         }
 

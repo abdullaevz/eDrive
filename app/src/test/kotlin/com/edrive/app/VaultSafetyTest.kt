@@ -343,6 +343,22 @@ class VaultSafetyTest {
         assertNull(runBlocking { c.db.users().byUsername("ali")!!.driveEmail })
     }
 
+    @Test fun recoveryExportNeedsTheCurrentKey() {
+        val drive = FakeDrive()
+        val (a, b) = twoPhones(drive)
+        changeKey(a, key1, key2)
+
+        assertThrows("köhnə açar", AccountException::class.java) { runBlocking { a.connection.prepareRecoveryExport(key1.toCharArray()) } }
+        val header = runBlocking { a.connection.prepareRecoveryExport(key2.toCharArray()) }
+        assertEquals(remoteHeader(drive), header)
+
+        // B hələ köhnə nüsxəni saxlayır, amma sənəd Drive-dakı ən son başlığa görə hazırlanır
+        assertThrows("köhnə açar B-də də keçmir", AccountException::class.java) {
+            runBlocking { b.connection.prepareRecoveryExport(key1.toCharArray()) }
+        }
+        assertEquals(remoteHeader(drive), runBlocking { b.connection.prepareRecoveryExport(key2.toCharArray()) })
+    }
+
     @Test fun lostDeviceKeyUnlockUsesTheKeyCurrentOnDrive() {
         val drive = FakeDrive()
         val (a, b) = twoPhones(drive)
