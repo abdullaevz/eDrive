@@ -76,9 +76,10 @@ fun SecurityKeyDialog(
         is VaultPrompt.EnterKey -> "Drive-da vault tapıldı" to
             "Bu Google Drive-da əvvəllər yaradılmış şifrəli fayllar var. Onları açmaq üçün Təhlükəsizlik açarını daxil edin."
         VaultPrompt.UnlockLocal -> "Vault-u açın" to
-            "Bu cihazda saxlanılan açar əlçatan deyil (məs. telefonun təhlükəsizlik ayarları dəyişib). Təhlükəsizlik açarını bir dəfə daxil edin."
+            "Vault bağlıdır: bu cihazda saxlanılan açar əlçatan deyil (məs. telefonun təhlükəsizlik ayarları dəyişib) və ya " +
+            "Təhlükəsizlik açarı başqa cihazda dəyişdirilib. Ən son Təhlükəsizlik açarını daxil edin."
         VaultPrompt.ChangeKey -> "Təhlükəsizlik açarını dəyiş" to
-            "Fayllar yenidən şifrələnmir — yalnız açar dəyişir. Digər cihazlar işləməyə davam edəcək; yeni cihaz yeni açarı soruşacaq. " +
+            "Fayllar yenidən şifrələnmir — yalnız açar dəyişir. Digər cihazlar dəyişikliyi görəndə yeni açarı soruşacaq. " +
             "Köhnə açar sənədini məhv edin."
     }
     AlertDialog(

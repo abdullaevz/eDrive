@@ -8,6 +8,7 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.test.core.app.ApplicationProvider
 import com.edrive.app.data.AccountException
+import com.edrive.app.data.VaultLockedException
 import com.edrive.app.data.db.entity.FileStatus
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.data.vault.DriveConnectionService.ConnectOutcome
@@ -151,7 +152,7 @@ class DriveFlowTest {
         phoneA.sync.sync()
         assertEquals(listOf("qeyd.txt"), phoneA.files().map { it.name })
 
-        // ---------------- 1-ci telefonda açar dəyişir → 2-ci telefon açılışda görür, işləməyə davam edir
+        // ---------------- 1-ci telefonda açar dəyişir → 2-ci telefon açılışda görür, vault bağlanır, yeni açar tələb olunur
         val newKey = "yeni uzun ifadə ilə açar"
         assertThrows(AccountException::class.java) {
             runBlocking { phoneA.connection.changeKey("səhv köhnə açar".toCharArray(), newKey.toCharArray(), newKey.toCharArray()) }
@@ -165,8 +166,18 @@ class DriveFlowTest {
 
         val userB = phoneB.db.users().byUsername("ali")!!
         assertEquals(RemoteVaultMonitor.Status.KEY_CHANGED, phoneB.monitor.check(userB))
-        assertEquals(after, phoneB.vaults.header(userB.id))
+        assertFalse("açar dəyişib — vault bağlanır", phoneB.session.current!!.hasVault)
+        assertEquals("yerli başlıq açar daxil edilənə qədər dəyişmir", before, phoneB.vaults.header(userB.id))
+        phoneB.session.lock()
+        phoneB.accounts.login("ali", "5937".toCharArray())
+        assertFalse("PIN ilə yenidən girişdə də bağlı qalır", phoneB.session.current!!.hasVault)
         val noteB = phoneB.files().single()
+        assertThrows(VaultLockedException::class.java) { runBlocking { phoneB.fileAccess.decryptToMemory(noteB.id) } }
+        assertThrows("köhnə açar qəbul olunmur", AccountException::class.java) {
+            runBlocking { phoneB.connection.unlockLocal(key.toCharArray()) }
+        }
+        phoneB.connection.unlockLocal(newKey.toCharArray())
+        assertEquals(after, phoneB.vaults.header(userB.id))
         assertArrayEquals(note.readBytes(), phoneB.fileAccess.decryptToMemory(noteB.id))
 
         // ---------------- Ayrılma: lokal keş və vault silinir, Drive toxunulmaz qalır

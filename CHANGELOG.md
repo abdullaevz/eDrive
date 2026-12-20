@@ -9,6 +9,9 @@ Format [Keep a Changelog](https://keepachangelog.com/) əsasındadır. Versiya n
 - Drive-da `vault.json` yoxdur, amma şifrəli fayllar var: yeni vault yaratmaq təklif edilmir, vəziyyət izah olunur (yeni vault köhnə faylları həmişəlik açılmaz edərdi).
 - Cihaz açarı itəndə lokal vault açılmazdan əvvəl Drive-dakı ən son başlıq götürülür (açar başqa cihazda dəyişibsə, köhnə açar qəbul olunmur).
 
+### Dəyişdi
+- Təhlükəsizlik açarı başqa cihazda dəyişdirilibsə (Drive-dakı `vault.json` fərqlidir), digər cihaz artıq işləməyə davam etmir: vault bağlanır, cihazdakı açar silinir və yeni açar soruşulur (PIN ilə yenidən girişdə də). Açar Drive-dakı başlığa qarşı yoxlanılır. Yükləmə növbəsindəki şifrəli fayllar yüklənməyə davam edir. Yoxlama açılışda və yükləmə zamanı eyni yerdə aparılır, bildiriş artıq itmir.
+
 ## [1.2.0]
 
 Bu versiyada giriş və vault modeli dəyişir. 1.x hesabları ilk girişdə köhnə parolla bir dəfə keçid edir; vault, açar və fayllar dəyişmir.

@@ -110,6 +110,16 @@ class DriveViewModel @Inject constructor(
                 u.isDriveReady -> checkRemoteVault(u)
             }
         }
+        // Vault sessiyadan ayrılıb (məs. açar başqa cihazda dəyişib və yükləmə yoxlaması bunu gördü): açar soruşulur
+        viewModelScope.launch {
+            session.state.collect { s ->
+                if (s != null && !s.hasVault && _ui.value.prompt == null &&
+                    accounts.observeUser(userId).first()?.hasVault == true
+                ) {
+                    _ui.update { it.copy(prompt = VaultPrompt.UnlockLocal, promptError = null) }
+                }
+            }
+        }
     }
 
     fun beginExternalUi() = session.beginExternalUi()
@@ -262,7 +272,7 @@ class DriveViewModel @Inject constructor(
             return
         }
         when (status) {
-            RemoteVaultMonitor.Status.KEY_CHANGED -> message("Təhlükəsizlik açarı başqa cihazda dəyişdirilib")
+            RemoteVaultMonitor.Status.KEY_CHANGED -> message("Təhlükəsizlik açarı başqa cihazda dəyişdirilib — yeni açarı daxil edin")
             RemoteVaultMonitor.Status.DIFFERENT_VAULT ->
                 message("Drive-dakı vault dəyişib (başqa açar) — təhlükəsizlik üçün yükləmə dayandırıldı")
             RemoteVaultMonitor.Status.RESTORED -> message("Drive-da vault.json yox idi — bu cihazdakı nüsxədən bərpa olundu")

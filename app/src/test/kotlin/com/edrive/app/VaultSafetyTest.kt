@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.edrive.app.data.AccountException
 import com.edrive.app.data.vault.DriveConnectionService
 import com.edrive.app.data.vault.DriveConnectionService.ConnectOutcome
+import com.edrive.app.data.vault.RemoteVaultMonitor
 import com.edrive.app.drive.DriveLayout
 import com.edrive.crypto.AuthenticationFailedException
 import com.edrive.crypto.VaultHeader
@@ -17,6 +18,9 @@ import com.edrive.crypto.VaultKeys
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -46,6 +50,7 @@ class VaultSafetyTest {
 
     @Before fun setUp() {
         shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("jpg", "image/jpeg")
+        shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("txt", "text/plain")
         File(ctx.filesDir, "vault").deleteRecursively()
         File(ctx.cacheDir, "blobs").deleteRecursively()
     }
@@ -102,11 +107,53 @@ class VaultSafetyTest {
         assertEquals("Drive toxunulmaz qalır", afterA, remoteHeader(drive))
         assertOpensOnly(drive, key2, key1, key3)
 
-        // B-nin yerli nüsxəsi Drive-dakı ilə eyniləşib; ən son açarla dəyişmək işləyir
+        // uğursuz cəhd B-nin yerli nüsxəsini dəyişmir; ən son açarla dəyişmək işləyir və nüsxəni yeniləyir
         val userB = b.db.users().let { runBlocking { it.byUsername("ali")!! } }
-        assertEquals(afterA, runBlocking { b.vaults.header(userB.id) })
+        assertNotEquals(afterA, runBlocking { b.vaults.header(userB.id) })
         changeKey(b, key2, key3)
         assertOpensOnly(drive, key3, key1, key2)
+        assertEquals(remoteHeader(drive), runBlocking { b.vaults.header(userB.id) })
+    }
+
+    @Test fun phoneLocksWhenKeyChangedElsewhereButQueuedUploadsContinue() {
+        val drive = FakeDrive()
+        val (a, b) = twoPhones(drive)
+        val userB = runBlocking { b.db.users().byUsername("ali")!! }
+        val note = File(ctx.cacheDir, "gozleyen.txt").apply { writeText("gözləyən fayl") }
+        runBlocking { b.importer.import(listOf(Uri.fromFile(note))) } // şifrələnib, hələ yüklənməyib
+
+        changeKey(a, key1, key2)
+
+        // yükləmə növbəsi yoxlamanı işə salır: vault bağlanır, amma şifrəli fayl yenə də yüklənir (DEK tələb etmir)
+        assertTrue(runBlocking { b.uploads.processQueue() })
+        assertEquals(1, drive.filesNamed(".edrv").size)
+        assertFalse(b.session.current!!.hasVault)
+        val locked = runBlocking { b.db.users().byId(userB.id)!! }
+        assertNull("cihaz açarı silinib", locked.deviceWrappedDek)
+        assertNotNull("yerli başlıq saxlanılıb", locked.headerJson)
+
+        // PIN ilə yenidən giriş vaultu açmır; yalnız yeni açar açır
+        b.session.lock()
+        runBlocking { b.accounts.login("ali", "5937".toCharArray()) }
+        assertFalse(b.session.current!!.hasVault)
+        assertThrows(AccountException::class.java) { runBlocking { b.connection.unlockLocal(key1.toCharArray()) } }
+        runBlocking { b.connection.unlockLocal(key2.toCharArray()) }
+        assertTrue(b.session.current!!.hasVault)
+    }
+
+    @Test fun corruptedRemoteHeaderNeverReplacesTheLocalCopy() {
+        val drive = FakeDrive()
+        val (_, b) = twoPhones(drive)
+        val userB = runBlocking { b.db.users().byUsername("ali")!! }
+        val localBefore = runBlocking { b.vaults.header(userB.id) }!!
+
+        // Drive-dakı başlıq eyni keyId ilə, amma kilidli açarı korlanıb
+        val broken = remoteHeader(drive).copy(wrappedDek = java.util.Base64.getEncoder().encodeToString(ByteArray(60) { 1 }))
+        vaultNode(drive).bytes = broken.toJson().toByteArray()
+
+        assertEquals(RemoteVaultMonitor.Status.KEY_CHANGED, runBlocking { b.monitor.check(userB) })
+        assertThrows(AccountException::class.java) { runBlocking { b.connection.unlockLocal(key1.toCharArray()) } }
+        assertEquals("yerli nüsxə toxunulmazdır", localBefore, runBlocking { b.vaults.header(userB.id) })
     }
 
     @Test fun keyChangeIsRefusedWhenDriveHoldsAnotherVault() {

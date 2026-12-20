@@ -20,7 +20,7 @@ Analiz tarixi: 2026-10-06 (v0.1.0), yenilənib: 2026-10-07 (v1.2.0). Hər bənd 
 - 🟢 **Argon2 parametrləri** (64 MiB) yeni vault-lar üçün artırıla bilər (128 MiB) — zəif telefonlarda sınaq lazımdır.
 - 🟢 **PIN-i dəyişmə:** məntiq var (`AccountRepository.changePin`), ekranda düymə yoxdur; PIN dəyişəndə yeni PIN sənədi.
 - 🟢 **PIN unudulsa** hələ heç bir yol yoxdur. → Təhlükəsizlik açarı ilə PIN-i sıfırlamaq.
-- 🟢 **Parol dəyişməsi bildirişi:** digər cihaz yalnız bildiriş göstərir; yeni açarı yenidən tələb etmək sonra nəzərdən keçiriləcək.
+- ~~🟢 **Parol dəyişməsi bildirişi:** digər cihaz yalnız bildiriş göstərir.~~ 2026-12-21: digər cihaz yeni açarı tələb edir (aşağıdakı "`vault.json` və bir neçə cihaz" bölməsi).
 
 ## `vault.json` və bir neçə cihaz (2026-12-21)
 
@@ -33,8 +33,10 @@ Vault başlığının hər telefonda ayrıca nüsxəsi var, Drive-dakı isə əs
 - 🔴 **PDF-dəki bərpa təlimatı çox güman işləmir.** `vault.json` mətnini əl ilə Drive-a yükləmək deyilir, amma `drive.file` icazəsi tətbiqin yaratmadığı faylı göstərmir (cihazda yoxlanılmayıb). → tətbiqdə "sənəddən bərpa et" düyməsi: başlıq seçilir, açar yazılır, tətbiq `vault.json`-u özü yazır.
 - 🟡 **`vault.json` Drive-dan silinibsə**, köhnə nüsxəli cihaz açılışda öz nüsxəsini geri yazır (`RemoteVaultMonitor.check`); köhnə açar qayıda bilər. → səssiz bərpa əvəzinə təsdiq soruşmaq.
 - 🟡 **İki cihaz eyni anda açarı dəyişsə**, son yazan qalır (Drive şərti yazmanı dəstəkləmir).
-- 🟡 **Başqa cihazda açar dəyişəndə bildiriş itə bilir:** yükləmə zamanı yoxlama yerli nüsxəni səssizcə yeniləyir (`UploadService`), sonrakı açılışda fərq görünmür.
-- 🟡 **Parol dəyişməsi digər cihazı kənarlaşdırmır:** DEK dəyişmir, əvvəl qoşulmuş cihaz yeni açar soruşmadan işləyir. → növbəti açılışda yeni açarı tələb etmək (tam həll: DEK-i dəyişib faylları yenidən şifrələmək).
+- ~~🟡 **Başqa cihazda açar dəyişəndə bildiriş itə bilirdi** (yükləmə zamanı yoxlama yerli nüsxəni səssizcə yeniləyirdi).~~ İndi yoxlama bir yerdədir (`RemoteVaultMonitor.check`), açılışda və yükləmə növbəsində eyni davranır.
+- ~~🟡 **Parol dəyişməsi digər cihazı kənarlaşdırmırdı.**~~ İndi başlıq (salt/`wrappedDek`) Drive-dakından fərqlidirsə, cihaz açarı və sessiyadakı DEK silinir, vault yeni açar daxil edilənə qədər bağlı qalır (PIN ilə yenidən girişdə də). Açar Drive-dakı başlığa qarşı yoxlanılır; uğurlu olsa yerli nüsxə əvəz olunur, olmasa dəyişmir. Yükləmə növbəsi (şifrəli fayllar) davam edir. Məhdudiyyətlər: yalnız internetlə aşkarlanır; DEK-i əvvəl çıxarmış cihazı ləğv etmir (tam həll: DEK-i dəyişib faylları yenidən şifrələmək); Drive-dakı başlığı korlayan şəxs cihazları kilidləyə bilər (yerli nüsxə saxlanılır).
+- 🟡 **Açar dəyişdiyini bilmə mexanizmi sadədir:** `salt`/`wrappedDek` fərqi ilə. Eyni açarı "yeni" kimi yazsan da (yeni təsadüfi `salt`) digər cihaz açar soruşur; yenilik/köhnəlik sıralanmır. → `vault.json`-a `keyGeneration` sayğacı (hər dəyişmədə +1; köhnə vault-lar 0), istəyə görə Drive metadata (`md5Checksum`/`headRevisionId`) ilə ucuz yoxlama. Spring Boot tərəfinin yeni sahəni qəbul etməsi yoxlanılmayıb.
+- 🟢 Drive-a qoşulanda yerli vault eyni `keyId` ilə, amma fərqli başlıqla tapılarsa, yerli nüsxə açar soruşulmadan yenilənir (`DriveConnectionService.finishConnect`).
 - 🟡 **Drive-ın gizli nüsxəsi yoxdur:** `vault.json` adi fayl kimi görünür və təsadüfən silinə bilər. → nüsxəni qovluğun gizli tətbiq sahəsinə (`appProperties`) yazmaq.
 - 🟢 **Bərpa kodu** (DEK-in özü oxunaqlı kod kimi) hələ yoxdur: parol unudulsa və `vault.json` itsə bərpa yoxdur (dizayn qərarı: istifadəçi məsuliyyəti, `TERMS.md`).
 

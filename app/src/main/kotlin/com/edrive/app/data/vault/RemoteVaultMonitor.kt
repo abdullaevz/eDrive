@@ -19,7 +19,7 @@ class LegacyLayoutException(folder: String) : Exception(
 
 /**
  * Drive-dakı `vault.json`-un oxunması və yerli nüsxə ilə müqayisəsi (`keyId` ilə — vault-u açmadan):
- *  - eyni `keyId`, fərqli başlıq → açar başqa cihazda dəyişib, yerli nüsxə yenilənir;
+ *  - eyni `keyId`, fərqli başlıq → açar başqa cihazda dəyişib: vault bağlanır, yeni açar tələb olunur;
  *  - fərqli `keyId` → Drive-dakı vault başqadır, bu cihaz ora yükləməməlidir;
  *  - `vault.json` yoxdur → yerli nüsxədən bərpa olunur.
  */
@@ -67,11 +67,18 @@ class RemoteVaultMonitor @Inject constructor(
             remote.keyId != local.keyId -> Status.DIFFERENT_VAULT
             remote == local -> Status.SAME
             else -> {
-                vaults.saveHeader(user.id, remote)
+                // Açar başqa cihazda dəyişib: vault yeni açar daxil edilənə qədər bağlanır. Yerli başlıq dəyişmir —
+                // Drive-dakı başlıq yalnız daxil edilən açarla açılsa əvəz olunur (korlanmış fayl hamını kilidləməsin).
+                vaults.lockUntilKeyEntered(user.id)
+                AppLog.w("vault", "Təhlükəsizlik açarı başqa cihazda dəyişib — yeni açar tələb olunur")
                 Status.KEY_CHANGED
             }
         }
     }
+
+    /** Profilin Drive-dakı `vault.json` başlığı (yoxdursa `null`). */
+    suspend fun readRemote(user: UserEntity): VaultHeader? =
+        read(drives.forAccount(checkNotNull(user.driveEmail)), checkNotNull(user.driveRootFolderId))
 
     /** Kökdəki bütün `vault.json` faylları. Normalda bir dənədir; birdən çox olması qeyri-müəyyənlik yaradır. */
     suspend fun vaultFiles(api: DriveClient, rootId: String): List<DriveFile> =

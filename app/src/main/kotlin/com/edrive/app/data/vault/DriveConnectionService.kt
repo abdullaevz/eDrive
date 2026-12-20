@@ -132,9 +132,9 @@ class DriveConnectionService @Inject constructor(
     /**
      * Təhlükəsizlik açarının dəyişdirilməsi: eyni DEK yeni açarla sarılır (fayllar dəyişmir).
      *
-     * Əvvəl Drive-dakı `vault.json` oxunur: başqa cihazda artıq dəyişibsə, yerli nüsxə yenilənir və köhnə açar
-     * ən son başlıqla yoxlanılır (köhnə nüsxəli cihaz başqa cihazın dəyişikliyini silə bilməz). Drive-dakı vault
-     * başqadırsa və ya bir neçə `vault.json` varsa, dəyişmə dayandırılır.
+     * Əvvəl Drive-dakı `vault.json` oxunur: başqa cihazda artıq dəyişibsə, köhnə açar Drive-dakı ən son başlıqla
+     * yoxlanılır (köhnə nüsxəli cihaz başqa cihazın dəyişikliyini silə bilməz; yerli nüsxə yalnız uğurdan sonra
+     * yenilənir). Drive-dakı vault başqadırsa və ya bir neçə `vault.json` varsa, dəyişmə dayandırılır.
      * Sonra Drive-dakı `vault.json` yenilənir, yalnız sonra yerli nüsxə — Drive həmişə ən yeni başlığı saxlayır.
      */
     suspend fun changeKey(oldKey: CharArray, newKey: CharArray, confirm: CharArray): VaultHeader = withContext(Dispatchers.IO) {
@@ -152,7 +152,7 @@ class DriveConnectionService @Inject constructor(
         val api = drives.forAccount(user.driveEmail!!)
         val rootId = user.driveRootFolderId!!
 
-        var updatedFromRemote = false
+        var changedElsewhere: VaultHeader? = null
         val existingId = try {
             val found = monitor.vaultFiles(api, rootId)
             if (found.size > 1) throw AccountException(DUPLICATE_VAULT)
@@ -160,10 +160,7 @@ class DriveConnectionService @Inject constructor(
             val local = vaults.header(userId)
             if (remote != null && local != null) {
                 if (remote.keyId != local.keyId) throw AccountException(DIFFERENT_VAULT)
-                if (remote != local) {
-                    vaults.saveHeader(userId, remote) // açar başqa cihazda dəyişib
-                    updatedFromRemote = true
-                }
+                if (remote != local) changedElsewhere = remote // açar başqa cihazda dəyişib
             }
             found.singleOrNull()?.id
         } catch (e: Exception) {
@@ -173,9 +170,9 @@ class DriveConnectionService @Inject constructor(
         }
 
         val header = try {
-            vaults.rewrap(userId, oldKey, newKey)
+            vaults.rewrap(userId, oldKey, newKey, base = changedElsewhere)
         } catch (e: AccountException) {
-            if (updatedFromRemote) throw AccountException(KEY_CHANGED_ELSEWHERE) else throw e
+            if (changedElsewhere != null) throw AccountException(KEY_CHANGED_ELSEWHERE) else throw e
         }
         api.uploadSmall(DriveLayout.VAULT_FILE, rootId, header.toJson().toByteArray(), RemoteVaultMonitor.JSON, existingId)
         vaults.saveHeader(userId, header)
@@ -184,22 +181,29 @@ class DriveConnectionService @Inject constructor(
     }
 
     /**
-     * Cihaz açarı itəndə lokal vault Təhlükəsizlik açarı ilə yenidən açılır. Əvvəl (şəbəkə varsa) Drive-dakı başlıq
-     * yerli nüsxəyə yazılır — açar başqa cihazda dəyişibsə, köhnə nüsxə köhnə açarı qəbul etməsin.
+     * Vault bağlıdır (cihaz açarı itib və ya açar başqa cihazda dəyişib): Təhlükəsizlik açarı soruşulur.
+     * Şəbəkə varsa açar Drive-dakı başlığa qarşı yoxlanılır və uğurlu olarsa yerli nüsxə onunla əvəz olunur —
+     * köhnə açar qəbul olunmur. Şəbəkə yoxdursa (və ya Drive-da başqa vault varsa) yerli nüsxə ilə açılır.
      */
     suspend fun unlockLocal(securityKey: CharArray) = withContext(Dispatchers.IO) {
         val userId = session.requireUser().userId
         val user = users.byId(userId)
+        val local = vaults.header(userId)
+        var remote: VaultHeader? = null
         if (user != null && user.isDriveReady && user.hasVault) {
             try {
-                monitor.check(user)
+                remote = monitor.readRemote(user)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLog.w("vault", "Drive-dakı vault yoxlanılmadı, yerli nüsxə ilə açılır", e)
+                AppLog.w("vault", "Drive-dakı vault oxunmadı, yerli nüsxə ilə açılır", e)
             }
         }
-        vaults.unlockWithKey(userId, securityKey)
+        if (remote != null && local != null && remote.keyId == local.keyId) {
+            vaults.adopt(userId, remote, securityKey)
+        } else {
+            vaults.unlockWithKey(userId, securityKey)
+        }
     }
 
     /** Ayrılma zamanı itəcək fayllar: hələ Drive-a çatmamış olanlar (LOCAL-lar bilərəkdən sayılmır). */

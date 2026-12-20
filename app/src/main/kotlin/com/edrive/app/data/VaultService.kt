@@ -80,8 +80,8 @@ class VaultService @Inject constructor(
      * Açarın dəyişdirilməsi: eyni DEK yeni açarla yenidən sarılır. Nəticə SAXLANMIR —
      * çağıran tərəf əvvəl Drive-a yazmalı, sonra [saveHeader] çağırmalıdır.
      */
-    suspend fun rewrap(userId: Long, oldKey: CharArray, newKey: CharArray): VaultHeader = withContext(Dispatchers.Default) {
-        val local = header(userId) ?: throw AccountException("Bu hesabın vault-u yoxdur")
+    suspend fun rewrap(userId: Long, oldKey: CharArray, newKey: CharArray, base: VaultHeader? = null): VaultHeader = withContext(Dispatchers.Default) {
+        val local = base ?: header(userId) ?: throw AccountException("Bu hesabın vault-u yoxdur")
         try {
             vaultKeys.rewrap(local, oldKey, newKey)
         } catch (e: AuthenticationFailedException) {
@@ -98,6 +98,17 @@ class VaultService @Inject constructor(
         val local = user.headerJson?.let(VaultHeader::fromJson)
         require(local == null || local.keyId == header.keyId) { "Başqa vault-un başlığı" }
         users.update(user.copy(headerJson = header.toJson()))
+    }
+
+    /**
+     * Təhlükəsizlik açarı başqa cihazda dəyişib: cihaz açarı və sessiyadakı DEK silinir, vault yeni açar daxil
+     * edilənə qədər bağlı qalır (PIN ilə yenidən girişdə də). Yerli başlıq toxunulmaz saxlanılır — yalnız
+     * Drive-dakı başlıq daxil edilən açarla açılandan sonra əvəz olunur ([adopt]).
+     */
+    suspend fun lockUntilKeyEntered(userId: Long) {
+        deviceKeys.delete(userId)
+        users.byId(userId)?.let { users.update(it.copy(deviceWrappedDek = null, deviceIv = null)) }
+        if (session.current?.userId == userId) session.detachVault()
     }
 
     /** Vault-u bu profildən ayırır: lokal başlıq və cihaz açarı silinir, sessiyada açar sıfırlanır. */
