@@ -65,6 +65,10 @@ Məzmun, ad və miniatür şifrəlidir; amma kənardan görünür: istifadəçin
 
 ## Yükləmə / Drive
 
+- 🔴 **Drive-da `eDrive Storage` qovluğu silinəndə (zibil qutusuna) tətbiq xəbər tutmur** (2026-12-21, real Drive-da təsdiqləndi): yükləmə "uğurlu" bitir və fayl proqramda "Drive-da" görünür, amma Drive-da heç nə yoxdur (fayllar zibil qutusundakı qovluğun içinə düşür). Səbəb: qoşulanda qovluğun ID-si yadda saxlanılır və sonra heç vaxt qovluğun mövcudluğu/zibildə olmaması yoxlanılmır (`UploadService`, `SyncService`, `RemoteVaultMonitor.check`).
+  - Yalnız `vault.json` silinəndə də bildiriş yoxdur: yükləmə zamanı yoxlama onu səssizcə geri yazır (`Status.RESTORED` yalnız tətbiq açılanda mesaj verir, `UploadService` nəticəni nəzərə almır).
+  - **Təhlükəli nəticə (koddan çıxarılıb, sınanmayıb):** qovluq zibildədirsə, "Sinxron" Drive siyahısını boş görür və Drive-da olmayan hər `SYNCED` faylı lokal siyahıdan və keşdən silir (`SyncService`: başqa cihazdan silinənlər üçün nəzərdə tutulub). Faylların özü Drive-ın zibil qutusunda qalır (adətən 30 gün).
+  - → qovluğu yükləmədən, sinxrondan və açılışdan əvvəl yoxlamaq (mövcuddur və `trashed` deyil; `DriveClient`-ə `getFile`/`untrash` lazımdır); itibsə yükləməni dayandırıb faylları "gözləyir" saxlamaq, sinxronun lokal faylları silməsini bloklamaq; banner ilə izah (yalnız açılışda yox) və seçimlər: zibil qutusundan qaytar (tətbiq öz yaratdığı qovluğu qaytara bilər) / yeni qovluq yarat və yenidən yüklə; `vault.json`-un səssiz bərpasını yükləmə zamanı da göstərmək.
 - 🔴 **Təkrar yükləmədə dublikat.** `.edrv` yüklənib `.meta` uğursuz olsa, növbəti cəhd `.edrv`-i yenidən yükləyir; Drive eyni adlı faylları qəbul edir → yetim fayllar, `SyncService.associateBy` qeyri-müəyyən.
   → `driveDataId`-ni data yüklənən kimi bazaya yaz və təkrarda istifadə et (və ya yükləmədən əvvəl `findByName`).
 - 🔴 **Xəta təsnifatı.** `UploadService` yalnız 429/5xx-i təkrar cəhd edir. Drive sürət limitini 403 (`rateLimitExceeded`/`userRateLimitExceeded`) ilə qaytarır; `storageQuotaExceeded` də 403-dür.
