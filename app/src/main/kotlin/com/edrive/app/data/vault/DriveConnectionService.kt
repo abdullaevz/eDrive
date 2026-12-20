@@ -1,6 +1,7 @@
 package com.edrive.app.data.vault
 
 import com.edrive.app.data.AccountException
+import com.edrive.app.data.RecoveryFile
 import com.edrive.app.data.SecurityKeyPolicy
 import com.edrive.app.data.Session
 import com.edrive.app.data.VaultService
@@ -75,7 +76,7 @@ class DriveConnectionService @Inject constructor(
         when {
             remote == null && local == null -> {
                 // vault.json yoxdur, amma şifrəli fayllar var: yeni vault onları həmişəlik açılmaz edərdi
-                if (monitor.hasEncryptedFiles(api, drive.rootId)) throw AccountException(VAULT_LOST)
+                if (monitor.hasEncryptedFiles(api, drive.rootId)) throw VaultLostException(drive)
                 ConnectOutcome.NeedsNewKey(drive)
             }
             remote == null -> {
@@ -206,6 +207,56 @@ class DriveConnectionService @Inject constructor(
         }
     }
 
+    /**
+     * Bərpa faylından vault-u bərpa edir: Drive-dakı `vault.json` itib/korlanıb və ya vault açarı başqa cihazda
+     * dəyişib, amma bu cihaz üçün sənəd var. Fayl etibar olunmur, yoxlanılır:
+     *  - açar (faylda olan; [typedKey] boş deyilsə o) faylın başlığını açmalıdır;
+     *  - bu cihazda vault varsa, başlıq eyni vault-a ([VaultHeader.keyId]) aid olmalıdır;
+     *  - bu cihazda vault yoxdursa, açar Drive-dakı şifrəli faylları açmalıdır.
+     * Yalnız bundan sonra Drive-a (mövcud fayl yenilənir, yoxdursa yaradılır) və yerli nüsxəyə yazılır.
+     * Fayl köhnə açara aiddirsə, açar da köhnəyə qayıdır.
+     *
+     * @param pending Drive-a hələ qoşulmayıbsa ([VaultLostException]) seçilmiş Drive; əks halda `null`
+     */
+    suspend fun restoreFromFile(text: String, typedKey: CharArray, pending: PendingDrive? = null): Unit = withContext(Dispatchers.IO) {
+        val file = try {
+            RecoveryFile.parse(text)
+        } catch (e: IllegalArgumentException) {
+            typedKey.wipe()
+            throw AccountException("Bu, eDrive bərpa faylı deyil və ya zədələnib")
+        }
+        val key = if (typedKey.isNotEmpty()) typedKey.copyOf() else file.securityKey?.toCharArray()
+        typedKey.wipe()
+        if (key == null || key.isEmpty()) throw AccountException("Fayl açarı ehtiva etmir — Təhlükəsizlik açarını daxil edin")
+        try {
+            val userId = session.requireUser().userId
+            val user = users.byId(userId) ?: throw AccountException("İstifadəçi tapılmadı")
+            val (email, rootId) = when {
+                pending != null -> pending.email to pending.rootId
+                user.isDriveReady -> user.driveEmail!! to user.driveRootFolderId!!
+                else -> throw AccountException("Əvvəlcə Google Drive-a qoşulun")
+            }
+            val local = vaults.header(userId)
+            if (local != null && local.keyId != file.vault.keyId) throw AccountException(FILE_OTHER_VAULT)
+
+            val dek = vaults.unlock(file.vault, key.copyOf()) // açar yanlışdırsa AccountException
+            try {
+                val api = drives.forAccount(email)
+                if (local == null) monitor.verifyAgainstDrive(api, rootId, dek)
+                val found = monitor.vaultFiles(api, rootId)
+                if (found.size > 1) throw AccountException(DUPLICATE_VAULT)
+                api.uploadSmall(DriveLayout.VAULT_FILE, rootId, file.vault.toJson().toByteArray(), RemoteVaultMonitor.JSON, found.singleOrNull()?.id)
+            } finally {
+                dek.wipe()
+            }
+            vaults.adopt(userId, file.vault, key.copyOf())
+            if (pending != null) complete(userId, pending)
+            AppLog.i("vault", "Vault bərpa faylından bərpa olundu")
+        } finally {
+            key.wipe()
+        }
+    }
+
     /** Ayrılma zamanı itəcək fayllar: hələ Drive-a çatmamış olanlar (LOCAL-lar bilərəkdən sayılmır). */
     suspend fun unsyncedCount(): Int {
         val userId = session.requireUser().userId
@@ -243,8 +294,9 @@ class DriveConnectionService @Inject constructor(
         private val UNSYNCED = setOf(FileStatus.ENCRYPTING, FileStatus.PENDING, FileStatus.UPLOADING, FileStatus.FAILED)
 
         const val VAULT_LOST = "Bu Google Drive-dakı \"${DriveLayout.ROOT_FOLDER}\" qovluğunda şifrəli fayllar var, amma vault.json yoxdur. " +
-            "Yeni vault yaradılsa, köhnə fayllar həmişəlik açılmaz ola bilər. Əvvəlcə vault.json-u Drive-ın zibil qutusundan bərpa edin " +
-            "(30 gün saxlanılır) və ya başqa qoşulu telefondan istifadə edin."
+            "Yeni vault yaradılsa, köhnə fayllar həmişəlik açılmaz ola bilər. Bərpa faylından istifadə edin, vault.json-u Drive-ın " +
+            "zibil qutusundan qaytarın (30 gün saxlanılır) və ya başqa qoşulu telefondan istifadə edin."
+        const val FILE_OTHER_VAULT = "Bu bərpa faylı bu cihazdakı vault-a aid deyil (başqa vault-un başlığıdır)."
         const val DUPLICATE_VAULT = "Drive-da bir neçə vault.json faylı var, hansının düzgün olduğu bilinmir. " +
             "Əlavə nüsxələri Drive-da silib yenidən cəhd edin."
         const val DIFFERENT_VAULT = "Drive-dakı vault bu telefondakından fərqlidir (başqa açar). Təhlükəsizlik üçün açar dəyişdirilmədi."

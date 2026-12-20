@@ -1,5 +1,6 @@
 package com.edrive.app.data.vault
 
+import com.edrive.app.data.AccountException
 import com.edrive.app.data.VaultService
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.drive.DriveClient
@@ -7,6 +8,8 @@ import com.edrive.app.drive.DriveClientProvider
 import com.edrive.app.drive.DriveFile
 import com.edrive.app.drive.DriveLayout
 import com.edrive.app.util.AppLog
+import com.edrive.crypto.AuthenticationFailedException
+import com.edrive.crypto.ItemManifest
 import com.edrive.crypto.VaultHeader
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -16,6 +19,12 @@ class LegacyLayoutException(folder: String) : Exception(
     "Drive-da köhnə quruluş tapıldı: \"${DriveLayout.ROOT_FOLDER}/$folder\". Həmin qovluğun vault-u bu hesaba aid deyil. " +
         "Ya köhnə hesabla daxil olun, ya da həmin qovluğun içindəkiləri Drive-da \"${DriveLayout.ROOT_FOLDER}\" kökünə köçürün.",
 )
+
+/**
+ * Drive-da `vault.json` yoxdur, amma şifrəli fayllar var — vault itib. Yeni vault yaradılmır; istifadəçiyə bərpa
+ * faylından bərpa təklif olunur ([DriveConnectionService.restoreFromFile], [drive] ilə).
+ */
+class VaultLostException(val drive: DriveConnectionService.PendingDrive) : Exception(DriveConnectionService.VAULT_LOST)
 
 /**
  * Drive-dakı `vault.json`-un oxunması və yerli nüsxə ilə müqayisəsi (`keyId` ilə — vault-u açmadan):
@@ -88,7 +97,25 @@ class RemoteVaultMonitor @Inject constructor(
      * Drive-da şifrəli fayl (`.edrv` / `.meta`) varmı. `vault.json` yoxdur, amma fayllar var — vault itib;
      * belə halda yeni vault yaratmaq faylları həmişəlik açılmaz edə bilər.
      */
-    suspend fun hasEncryptedFiles(api: DriveClient, rootId: String): Boolean {
+    suspend fun hasEncryptedFiles(api: DriveClient, rootId: String): Boolean =
+        firstFile(api, rootId) { it.name.endsWith(".edrv") || it.name.endsWith(".meta") } != null
+
+    /**
+     * Bərpa faylındakı açarın Drive-dakı faylları həqiqətən açdığını yoxlayır (bir `.meta` açılır).
+     * Drive-da şifrəli fayl yoxdursa, yoxlanacaq heç nə yoxdur.
+     * @throws AccountException açar həmin faylları açmırsa
+     */
+    suspend fun verifyAgainstDrive(api: DriveClient, rootId: String, dek: ByteArray) {
+        val meta = firstFile(api, rootId) { it.name.endsWith(".meta") } ?: return
+        try {
+            ItemManifest.open(dek, meta.name.removeSuffix(".meta"), api.downloadBytes(meta.id))
+        } catch (e: AuthenticationFailedException) {
+            throw AccountException("Bu bərpa faylı Drive-dakı fayllara uyğun deyil (başqa vault-un açarıdır)")
+        }
+    }
+
+    /** Kökdən başlayıb enina gəzərək şərtə uyğun ilk fayl ([DriveLayout.MAX_DEPTH] səviyyəyə qədər). */
+    private suspend fun firstFile(api: DriveClient, rootId: String, accept: (DriveFile) -> Boolean): DriveFile? {
         var level = listOf(rootId)
         var depth = 0
         while (level.isNotEmpty() && depth <= DriveLayout.MAX_DEPTH) {
@@ -97,14 +124,14 @@ class RemoteVaultMonitor @Inject constructor(
                 for (child in api.listChildren(folderId)) {
                     when {
                         child.isFolder -> next += child.id
-                        child.name.endsWith(".edrv") || child.name.endsWith(".meta") -> return true
+                        accept(child) -> return child
                     }
                 }
             }
             level = next
             depth++
         }
-        return false
+        return null
     }
 
     suspend fun parse(api: DriveClient, fileId: String) = VaultHeader.fromJson(api.downloadBytes(fileId).decodeToString())

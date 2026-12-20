@@ -10,7 +10,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.edrive.app.data.AccountException
 import com.edrive.app.data.vault.DriveConnectionService
 import com.edrive.app.data.vault.DriveConnectionService.ConnectOutcome
+import com.edrive.app.data.RecoveryFile
 import com.edrive.app.data.vault.RemoteVaultMonitor
+import com.edrive.app.data.vault.VaultLostException
 import com.edrive.app.drive.DriveLayout
 import com.edrive.crypto.AuthenticationFailedException
 import com.edrive.crypto.VaultHeader
@@ -198,7 +200,7 @@ class VaultSafetyTest {
         runBlocking { drive.trash(vaultNode(drive).id) } // vault.json Drive-dan itdi
 
         val newPhone = TestPhone(ctx, drive).also { it.register("ali", "5937") }
-        val thrown = assertThrows(AccountException::class.java) { runBlocking { newPhone.connection.finishConnect("token") } }
+        val thrown = assertThrows(VaultLostException::class.java) { runBlocking { newPhone.connection.finishConnect("token") } }
         assertEquals(DriveConnectionService.VAULT_LOST, thrown.message)
         assertNull(runBlocking { newPhone.db.users().byUsername("ali")!!.driveEmail })
         assertTrue("yeni vault.json yaranmayıb", drive.nodes.values.none { it.name == DriveLayout.VAULT_FILE })
@@ -211,7 +213,7 @@ class VaultSafetyTest {
         drive.file("abc123.meta", sub.id, ByteArray(40))
 
         val phone = TestPhone(ctx, drive).also { it.register("natiq") }
-        val thrown = assertThrows(AccountException::class.java) { runBlocking { phone.connection.finishConnect("token") } }
+        val thrown = assertThrows(VaultLostException::class.java) { runBlocking { phone.connection.finishConnect("token") } }
         assertEquals(DriveConnectionService.VAULT_LOST, thrown.message)
     }
 
@@ -222,6 +224,123 @@ class VaultSafetyTest {
 
         val phone = TestPhone(ctx, drive).also { it.register("natiq") }
         assertTrue(runBlocking { phone.connection.finishConnect("token") } is ConnectOutcome.NeedsNewKey)
+    }
+
+    // ---------------------------------------------------------------- bərpa faylından bərpa
+
+    private fun recoveryJson(header: VaultHeader, key: String?) = RecoveryFile(securityKey = key, vault = header).toJson()
+
+    private fun restore(phone: TestPhone, text: String, typed: String = "", pending: DriveConnectionService.PendingDrive? = null) =
+        runBlocking { phone.connection.restoreFromFile(text, typed.toCharArray(), pending) }
+
+    private fun corrupt(drive: FakeDrive, original: VaultHeader): ByteArray {
+        val broken = original.copy(wrappedDek = java.util.Base64.getEncoder().encodeToString(ByteArray(60) { 1 }))
+        vaultNode(drive).bytes = broken.toJson().toByteArray()
+        return vaultNode(drive).bytes.copyOf()
+    }
+
+    private fun samplePhoto(name: String): File {
+        val f = File(ctx.cacheDir, name)
+        Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).drawColor(Color.rgb(20, 90, 160))
+            f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
+        return f
+    }
+
+    @Test fun recoveryFileRepairsCorruptedDriveHeader() {
+        val drive = FakeDrive()
+        val (a, b) = twoPhones(drive)
+        val original = remoteHeader(drive)
+        corrupt(drive, original)
+        val userA = runBlocking { a.db.users().byUsername("natiq")!! }
+        val userB = runBlocking { b.db.users().byUsername("ali")!! }
+        assertEquals(RemoteVaultMonitor.Status.KEY_CHANGED, runBlocking { b.monitor.check(userB) })
+        assertFalse(b.session.current!!.hasVault)
+
+        restore(b, recoveryJson(original, key1)) // açar fayldadır, yazılmır
+
+        assertEquals(original, remoteHeader(drive))
+        assertTrue(b.session.current!!.hasVault)
+        assertEquals(RemoteVaultMonitor.Status.SAME, runBlocking { b.monitor.check(userB) })
+        assertEquals(RemoteVaultMonitor.Status.SAME, runBlocking { a.monitor.check(userA) })
+    }
+
+    @Test fun keylessRecoveryFileNeedsTheRightTypedKey() {
+        val drive = FakeDrive()
+        val (_, b) = twoPhones(drive)
+        val original = remoteHeader(drive)
+        val brokenBytes = corrupt(drive, original)
+        val file = recoveryJson(original, null)
+
+        assertThrows("fayl açarsızdır, açar yazılmayıb", AccountException::class.java) { restore(b, file) }
+        assertThrows("yanlış açar", AccountException::class.java) { restore(b, file, "yanlış açar 123456") }
+        assertArrayEquals("Drive toxunulmaz qalır", brokenBytes, vaultNode(drive).bytes)
+
+        restore(b, file, key1)
+        assertEquals(original, remoteHeader(drive))
+    }
+
+    @Test fun recoveryFileOfAnotherVaultIsRejected() {
+        val drive = FakeDrive()
+        val (_, b) = twoPhones(drive)
+        val before = vaultNode(drive).bytes.copyOf()
+        val foreign = VaultKeys(bcKdf).create(key1.toCharArray(), Instant.now().toString()).header
+
+        val thrown = assertThrows(AccountException::class.java) { restore(b, recoveryJson(foreign, key1)) }
+        assertEquals(DriveConnectionService.FILE_OTHER_VAULT, thrown.message)
+        assertArrayEquals(before, vaultNode(drive).bytes)
+    }
+
+    @Test fun invalidRecoveryFileIsRejected() {
+        val drive = FakeDrive()
+        val (_, b) = twoPhones(drive)
+        val before = vaultNode(drive).bytes.copyOf()
+        assertThrows(AccountException::class.java) { restore(b, "bu bərpa faylı deyil", key1) }
+        assertArrayEquals(before, vaultNode(drive).bytes)
+    }
+
+    @Test fun lostVaultIsRestoredOnANewPhoneFromTheRecoveryFile() {
+        val drive = FakeDrive()
+        val a = TestPhone(ctx, drive).also { it.register("natiq") }
+        connectNew(a, key1)
+        val header = remoteHeader(drive)
+        val photo = samplePhoto("berpa.jpg")
+        runBlocking {
+            a.importer.import(listOf(Uri.fromFile(photo)))
+            assertTrue(a.uploads.processQueue())
+            a.connection.disconnect()
+            drive.trash(vaultNode(drive).id) // vault.json itdi, şifrəli fayllar qalır
+        }
+
+        val c = TestPhone(ctx, drive).also { it.register("ali", "5937") }
+        val lost = assertThrows(VaultLostException::class.java) { runBlocking { c.connection.finishConnect("token") } }
+        restore(c, recoveryJson(header, key1), pending = lost.drive)
+
+        assertEquals(header, remoteHeader(drive))
+        assertTrue(c.session.current!!.hasVault)
+        assertTrue(runBlocking { c.db.users().byUsername("ali")!!.isDriveReady })
+        assertEquals(1, runBlocking { c.connection.restore() })
+        assertArrayEquals(photo.readBytes(), runBlocking { c.fileAccess.decryptToMemory(c.files().single().id) })
+    }
+
+    @Test fun recoveryFileThatDoesNotOpenTheDriveFilesIsRejected() {
+        val drive = FakeDrive()
+        val a = TestPhone(ctx, drive).also { it.register("natiq") }
+        connectNew(a, key1)
+        runBlocking {
+            a.importer.import(listOf(Uri.fromFile(samplePhoto("basqa.jpg"))))
+            assertTrue(a.uploads.processQueue())
+            a.connection.disconnect()
+            drive.trash(vaultNode(drive).id)
+        }
+        val foreign = VaultKeys(bcKdf).create(key1.toCharArray(), Instant.now().toString()).header // başqa DEK
+
+        val c = TestPhone(ctx, drive).also { it.register("ali", "5937") }
+        val lost = assertThrows(VaultLostException::class.java) { runBlocking { c.connection.finishConnect("token") } }
+        assertThrows(AccountException::class.java) { restore(c, recoveryJson(foreign, key1), pending = lost.drive) }
+        assertTrue("başqa vault-un başlığı Drive-a yazılmayıb", drive.nodes.values.none { it.name == DriveLayout.VAULT_FILE })
+        assertNull(runBlocking { c.db.users().byUsername("ali")!!.driveEmail })
     }
 
     @Test fun lostDeviceKeyUnlockUsesTheKeyCurrentOnDrive() {

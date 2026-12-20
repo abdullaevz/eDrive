@@ -9,6 +9,9 @@ Format [Keep a Changelog](https://keepachangelog.com/) əsasındadır. Versiya n
 - Drive-da `vault.json` yoxdur, amma şifrəli fayllar var: yeni vault yaratmaq təklif edilmir, vəziyyət izah olunur (yeni vault köhnə faylları həmişəlik açılmaz edərdi).
 - Cihaz açarı itəndə lokal vault açılmazdan əvvəl Drive-dakı ən son başlıq götürülür (açar başqa cihazda dəyişibsə, köhnə açar qəbul olunmur).
 
+### Əlavə olundu
+- Bərpa faylı (`eDrive-berpa.json`): açar sənədi saxlananda yanında `vault.json` nüsxəsi və Təhlükəsizlik açarı (açıq mətnlə, istifadəçi məsuliyyəti) olan JSON fayl da saxlanıla bilir. Drive-dakı `vault.json` itibsə və ya korlanıbsa, tətbiq onu bu fayldan bərpa edir (kilid pəncərəsində "Bərpa faylından" və ya Drive-da `vault.json` yoxdursa qoşulanda). Fayl yoxlanılır (açar başlığı açmalı, eyni vault olmalı, yeni cihazda açar Drive-dakı faylları açmalıdır). Açar faylda yoxdursa, əl ilə yazılır. Açar sənədi PDF-indəki təlimat bununla əvəz olundu.
+
 ### Dəyişdi
 - Təhlükəsizlik açarı başqa cihazda dəyişdirilibsə (Drive-dakı `vault.json` fərqlidir), digər cihaz artıq işləməyə davam etmir: vault bağlanır, cihazdakı açar silinir və yeni açar soruşulur (PIN ilə yenidən girişdə də). Açar Drive-dakı başlığa qarşı yoxlanılır. Yükləmə növbəsindəki şifrəli fayllar yüklənməyə davam edir. Yoxlama açılışda və yükləmə zamanı eyni yerdə aparılır, bildiriş artıq itmir.
 

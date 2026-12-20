@@ -41,8 +41,10 @@ object RecoveryDocuments {
             "eDrive-ı quraşdırın → istənilən adla hesab yaradın → Google Drive-a qoşulun → Təhlükəsizlik açarını daxil edin.",
         ))
         section("vault.json nüsxəsi", listOf(
-            "Drive-dakı \"${DriveLayout.ROOT_FOLDER}/${DriveLayout.VAULT_FILE}\" silinsə, aşağıdakı mətni eyni adlı fayl kimi " +
-                "həmin qovluğa yazmaqla vault bərpa olunur. Bu mətn açarsız heç nəyi açmır.",
+            "Drive-dakı \"${DriveLayout.ROOT_FOLDER}/${DriveLayout.VAULT_FILE}\" silinsə və ya korlansa, tətbiqdə bərpa faylı " +
+                "(eDrive-berpa.json) ilə bərpa edin: açar pəncərəsindəki \"Bərpa faylından\" düyməsi və ya Drive-da vault.json yoxdursa " +
+                "qoşulanda çıxan bərpa pəncərəsi. Bərpa faylını açar sənədi yaradılanda \"Bərpa faylı saxla\" ilə saxlayırsınız. " +
+                "Aşağıdakı mətn eyni başlığın çap nüsxəsidir; açarsız heç nəyi açmır.",
         ))
         code(header.toJson())
     }

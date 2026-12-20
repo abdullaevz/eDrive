@@ -116,8 +116,10 @@ import com.edrive.app.ui.drive.DisconnectDialog
 import com.edrive.app.ui.drive.DriveEvent
 import com.edrive.app.ui.drive.DriveViewModel
 import com.edrive.app.ui.drive.KeyDocumentDialog
+import com.edrive.app.ui.drive.RestoreFileDialog
 import com.edrive.app.ui.drive.RestoreProgressDialog
 import com.edrive.app.ui.drive.SecurityKeyDialog
+import com.edrive.app.ui.drive.VaultPrompt
 import com.edrive.app.ui.findActivity
 import com.edrive.app.data.vault.FolderService
 import com.edrive.app.ui.folders.Breadcrumb
@@ -181,6 +183,14 @@ fun HomeRoute(
     val saveKeyPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         driveVm.endExternalUi()
         if (uri != null) driveVm.saveKeyDocument(context, uri)
+    }
+    val saveRecoveryFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        driveVm.endExternalUi()
+        if (uri != null) driveVm.saveRecoveryFile(context, uri)
+    }
+    val pickRecoveryFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        driveVm.endExternalUi()
+        if (uri != null) driveVm.onRecoveryFilePicked(context, uri)
     }
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
         vm.endExternalUi()
@@ -403,15 +413,35 @@ fun HomeRoute(
     drive.prompt?.let { prompt ->
         // key(prompt) — hər yeni sorğuda sahələr sıfırlanır
         androidx.compose.runtime.key(prompt) {
-            SecurityKeyDialog(prompt, drive.busy, drive.promptError, onSubmit = driveVm::submitKey, onCancel = driveVm::cancelPrompt)
+            if (prompt is VaultPrompt.RestoreFile) {
+                RestoreFileDialog(
+                    prompt, drive.recoveryFileName, drive.busy, drive.promptError,
+                    onPick = {
+                        driveVm.beginExternalUi()
+                        pickRecoveryFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                    },
+                    onSubmit = driveVm::submitRestore,
+                    onCancel = driveVm::cancelPrompt,
+                )
+            } else {
+                SecurityKeyDialog(
+                    prompt, drive.busy, drive.promptError, onSubmit = driveVm::submitKey, onCancel = driveVm::cancelPrompt,
+                    onRestore = driveVm::startRestore,
+                )
+            }
         }
     }
     if (drive.keyDocumentPending) {
         KeyDocumentDialog(
             savedAs = drive.keyDocumentSavedAs,
+            recoveryFileSavedAs = drive.recoveryFileSavedAs,
             onSave = {
                 driveVm.beginExternalUi()
                 saveKeyPdf.launch("eDrive-tehlukesizlik-acari.pdf")
+            },
+            onSaveRecoveryFile = {
+                driveVm.beginExternalUi()
+                saveRecoveryFile.launch("eDrive-berpa.json")
             },
             onClose = driveVm::closeKeyDocument,
         )

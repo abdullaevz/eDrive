@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edrive.app.data.AccountException
 import com.edrive.app.data.AccountRepository
+import com.edrive.app.data.RecoveryFile
 import com.edrive.app.data.Session
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.data.vault.DriveConnectionService
@@ -16,6 +17,7 @@ import com.edrive.app.data.vault.DriveConnectionService.ConnectOutcome
 import com.edrive.app.data.vault.DriveConnectionService.PendingDrive
 import com.edrive.app.data.vault.RemoteVaultMonitor
 import com.edrive.app.data.vault.SyncService
+import com.edrive.app.data.vault.VaultLostException
 import com.edrive.app.drive.DriveAuthorizer
 import com.edrive.app.drive.DriveConsentRequired
 import com.edrive.app.ui.userMessage
@@ -39,6 +41,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
+/** Bərpa faylı bundan böyük ola bilməz (vault başlığı və açar bir neçə yüz baytdır). */
+private const val MAX_RECOVERY_BYTES = 64 * 1024
+
+/** `InputStream.readNBytes` Android API 33+ tələb edir — minSdk 26 üçün öz versiyamız. */
+private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var left = n
+    while (left > 0) {
+        val r = read(buf, 0, minOf(buf.size, left))
+        if (r < 0) break
+        out.write(buf, 0, r)
+        left -= r
+    }
+    return out.toByteArray()
+}
+
 /** Təhlükəsizlik açarı soruşulan hallar. */
 sealed interface VaultPrompt {
     /** Drive-da vault yoxdur — yeni açar təyin edilir. */
@@ -49,6 +68,11 @@ sealed interface VaultPrompt {
     data object UnlockLocal : VaultPrompt
     /** Ayarlarda açarın dəyişdirilməsi. */
     data object ChangeKey : VaultPrompt
+    /**
+     * Bərpa faylından vault-un bərpası. [drive] — Drive-da vault.json yoxdur və Drive hələ qoşulmayıb;
+     * `null` — vault bağlıdır (Drive qoşuludur).
+     */
+    data class RestoreFile(val drive: PendingDrive?) : VaultPrompt
 }
 
 sealed interface DriveEvent {
@@ -65,6 +89,10 @@ data class DriveUi(
     /** Təhlükəsizlik açarı sənədi saxlanmağı gözləyir (yeni vault və ya açar dəyişməsindən sonra). */
     val keyDocumentPending: Boolean = false,
     val keyDocumentSavedAs: String? = null,
+    /** Bərpa faylı (JSON) saxlanılıb. */
+    val recoveryFileSavedAs: String? = null,
+    /** Bərpa dialoqunda seçilmiş fayl. */
+    val recoveryFileName: String? = null,
     /** Ayrılma təsdiqi: hələ Drive-a yüklənməmiş faylların sayı. */
     val disconnectUnsynced: Int? = null,
     /** Qoşulmadan sonra faylların Drive-dan bərpası gedir (null — getmir). */
@@ -99,6 +127,9 @@ class DriveViewModel @Inject constructor(
 
     /** Sənəd üçün açar yalnız saxlanana qədər yaddaşda qalır. */
     private var keyDocument: KeyDocument? = null
+
+    /** Bərpa dialoqunda seçilmiş faylın mətni (açar daxil ola bilər — yalnız yaddaşda, bərpadan sonra silinir). */
+    private var pendingRecoveryText: String? = null
 
     private class KeyDocument(val email: String, val header: VaultHeader, val key: CharArray)
 
@@ -171,6 +202,7 @@ class DriveViewModel @Inject constructor(
                         offerKeyDocument(user.value?.driveEmail.orEmpty(), header, key)
                         message("Təhlükəsizlik açarı dəyişdirildi")
                     }
+                    is VaultPrompt.RestoreFile -> Unit // ayrıca dialoq: submitRestore
                 }
                 _ui.update { it.copy(prompt = null) }
             } catch (e: AccountException) {
@@ -186,8 +218,69 @@ class DriveViewModel @Inject constructor(
         }
     }
 
-    /** Qoşulma yarımçıq dayandırılır — profilə heç nə yazılmayıb. */
-    fun cancelPrompt() = _ui.update { it.copy(prompt = null, promptError = null) }
+    /** Qoşulma yarımçıq dayandırılır — profilə heç nə yazılmayıb. Bağlı vault-un bərpa dialoqundan açar dialoquna qayıdılır. */
+    fun cancelPrompt() {
+        val p = _ui.value.prompt
+        pendingRecoveryText = null
+        _ui.update {
+            it.copy(
+                prompt = if (p is VaultPrompt.RestoreFile && p.drive == null) VaultPrompt.UnlockLocal else null,
+                promptError = null, recoveryFileName = null,
+            )
+        }
+    }
+
+    /** Açar dialoqundan: bərpa faylı ilə bərpa. */
+    fun startRestore() {
+        pendingRecoveryText = null
+        _ui.update { it.copy(prompt = VaultPrompt.RestoreFile(null), promptError = null, recoveryFileName = null) }
+    }
+
+    /** Seçilmiş bərpa faylı oxunur (kiçik mətn faylıdır); açarla birlikdə [submitRestore]-da yoxlanılır. */
+    fun onRecoveryFilePicked(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readNBytesCompat(MAX_RECOVERY_BYTES + 1) }
+                    if (bytes.size > MAX_RECOVERY_BYTES) throw AccountException("Fayl bərpa faylı üçün çox böyükdür")
+                    bytes.decodeToString()
+                }
+                pendingRecoveryText = text
+                _ui.update { it.copy(recoveryFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "bərpa faylı", promptError = null) }
+            } catch (e: AccountException) {
+                _ui.update { it.copy(promptError = e.message) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(promptError = friendly(e)) }
+            }
+        }
+    }
+
+    /** [key] boş ola bilər — fayl açarı ehtiva edirsə. */
+    fun submitRestore(key: String) {
+        val prompt = _ui.value.prompt as? VaultPrompt.RestoreFile ?: return
+        val text = pendingRecoveryText ?: run {
+            _ui.update { it.copy(promptError = "Əvvəlcə bərpa faylını seçin") }
+            return
+        }
+        viewModelScope.launch {
+            _ui.update { it.copy(busy = true, promptError = null) }
+            try {
+                connection.restoreFromFile(text, key.toCharArray(), prompt.drive)
+                pendingRecoveryText = null
+                _ui.update { it.copy(prompt = null, recoveryFileName = null) }
+                if (prompt.drive != null) restore(showProgress = true) else message("Vault bərpa olundu")
+            } catch (e: AccountException) {
+                _ui.update { it.copy(promptError = e.message) }
+            } catch (e: DriveConsentRequired) {
+                session.beginExternalUi()
+                _events.send(DriveEvent.LaunchConsent(e.pendingIntent))
+            } catch (e: Exception) {
+                _ui.update { it.copy(promptError = friendly(e)) }
+            } finally {
+                _ui.update { it.copy(busy = false) }
+            }
+        }
+    }
 
     fun startKeyChange() = _ui.update { it.copy(prompt = VaultPrompt.ChangeKey, promptError = null) }
 
@@ -205,11 +298,27 @@ class DriveViewModel @Inject constructor(
         }
     }
 
+    /** Bərpa faylı (JSON): vault başlığı və açar (açıq mətnlə) — [com.edrive.app.data.RecoveryFile]. */
+    fun saveRecoveryFile(context: Context, uri: Uri) {
+        val doc = keyDocument ?: return
+        viewModelScope.launch {
+            try {
+                val json = RecoveryFile(securityKey = String(doc.key), vault = doc.header).toJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                }
+                _ui.update { it.copy(recoveryFileSavedAs = uri.lastPathSegment?.substringAfterLast('/') ?: "eDrive-berpa.json") }
+            } catch (e: Exception) {
+                message(friendly(e))
+            }
+        }
+    }
+
     /** Sənəd pəncərəsi bağlanır, açar yaddaşdan silinir. */
     fun closeKeyDocument() {
         keyDocument?.key?.wipe()
         keyDocument = null
-        _ui.update { it.copy(keyDocumentPending = false, keyDocumentSavedAs = null) }
+        _ui.update { it.copy(keyDocumentPending = false, keyDocumentSavedAs = null, recoveryFileSavedAs = null) }
     }
 
     /** Ayrılmadan əvvəl: neçə fayl hələ Drive-a çatmayıb (onlar itəcək). */
@@ -236,7 +345,7 @@ class DriveViewModel @Inject constructor(
     private fun offerKeyDocument(email: String, header: VaultHeader, key: String) {
         keyDocument?.key?.wipe()
         keyDocument = KeyDocument(email, header, key.toCharArray())
-        _ui.update { it.copy(keyDocumentPending = true, keyDocumentSavedAs = null) }
+        _ui.update { it.copy(keyDocumentPending = true, keyDocumentSavedAs = null, recoveryFileSavedAs = null) }
     }
 
     private suspend fun handle(r: ConnectOutcome) {
@@ -289,6 +398,10 @@ class DriveViewModel @Inject constructor(
             } catch (e: DriveConsentRequired) {
                 session.beginExternalUi()
                 _events.send(DriveEvent.LaunchConsent(e.pendingIntent))
+            } catch (e: VaultLostException) {
+                // vault.json itib, amma şifrəli fayllar var: yeni vault əvəzinə bərpa faylı təklif olunur
+                pendingRecoveryText = null
+                _ui.update { it.copy(prompt = VaultPrompt.RestoreFile(e.drive), promptError = null, recoveryFileName = null) }
             } catch (e: Exception) {
                 message(friendly(e))
             } finally {

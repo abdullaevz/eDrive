@@ -59,6 +59,7 @@ fun SecurityKeyDialog(
     error: String?,
     onSubmit: (key: String, confirm: String, old: String) -> Unit,
     onCancel: () -> Unit,
+    onRestore: (() -> Unit)? = null,
 ) {
     var old by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
@@ -77,10 +78,12 @@ fun SecurityKeyDialog(
             "Bu Google Drive-da əvvəllər yaradılmış şifrəli fayllar var. Onları açmaq üçün Təhlükəsizlik açarını daxil edin."
         VaultPrompt.UnlockLocal -> "Vault-u açın" to
             "Vault bağlıdır: bu cihazda saxlanılan açar əlçatan deyil (məs. telefonun təhlükəsizlik ayarları dəyişib) və ya " +
-            "Təhlükəsizlik açarı başqa cihazda dəyişdirilib. Ən son Təhlükəsizlik açarını daxil edin."
+            "Təhlükəsizlik açarı başqa cihazda dəyişdirilib. Ən son Təhlükəsizlik açarını daxil edin. " +
+            "Açar düzgündür, amma açılmırsa, Drive-dakı vault.json korlanıb ola bilər — bərpa faylından istifadə edin."
         VaultPrompt.ChangeKey -> "Təhlükəsizlik açarını dəyiş" to
             "Fayllar yenidən şifrələnmir — yalnız açar dəyişir. Digər cihazlar dəyişikliyi görəndə yeni açarı soruşacaq. " +
             "Köhnə açar sənədini məhv edin."
+        is VaultPrompt.RestoreFile -> "" to "" // ayrıca dialoq: RestoreFileDialog
     }
     AlertDialog(
         onDismissRequest = {},
@@ -121,7 +124,59 @@ fun SecurityKeyDialog(
         },
         dismissButton = {
             if (prompt != VaultPrompt.UnlockLocal) TextButton(onClick = onCancel, enabled = !busy) { Text("Ləğv et", color = EColors.Muted) }
+            else if (onRestore != null) TextButton(onClick = onRestore, enabled = !busy) { Text("Bərpa faylından", color = EColors.Muted) }
         },
+    )
+}
+
+/**
+ * Bərpa faylından vault-un bərpası. Fayl açarı ehtiva edirsə, açar xanası boş qalır.
+ * [VaultPrompt.RestoreFile.drive] `null` — vault bağlıdır; əks halda Drive-da vault.json yoxdur.
+ */
+@Composable
+fun RestoreFileDialog(
+    prompt: VaultPrompt.RestoreFile,
+    fileName: String?,
+    busy: Boolean,
+    error: String?,
+    onPick: () -> Unit,
+    onSubmit: (key: String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var key by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = EColors.Bg2,
+        icon = { Icon(Icons.Outlined.Key, null, tint = EColors.Accent) },
+        title = { Text("Bərpa faylından bərpa") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (prompt.drive != null) {
+                        "Bu Google Drive-da şifrəli fayllar var, amma vault.json yoxdur. Yeni vault yaradılsa, köhnə fayllar həmişəlik açılmaz ola bilər. " +
+                            "Əvvəl saxladığınız bərpa faylını (eDrive-berpa.json) seçin."
+                    } else {
+                        "Vault.json Drive-da korlanıb ola bilər. Əvvəl saxladığınız bərpa faylını (eDrive-berpa.json) seçin — vault.json yenidən yazılacaq."
+                    },
+                    color = EColors.Muted, fontSize = 14.sp,
+                )
+                TextButton(onClick = onPick, enabled = !busy) {
+                    Text(fileName?.let { "Seçildi: $it (dəyiş)" } ?: "Bərpa faylını seç", color = EColors.Accent)
+                }
+                EField(
+                    key, { key = it }, "Təhlükəsizlik açarı (fayl açarı ehtiva edirsə boş saxlayın)", Icons.Outlined.Key,
+                    password = true, enabled = !busy, imeAction = ImeAction.Done,
+                )
+                InfoBox(
+                    Icons.Outlined.WarningAmber, EColors.Amber,
+                    "Fayl köhnə açara aiddirsə, Drive-dakı açar da köhnəyə qayıdacaq.",
+                )
+                if (error != null) Text(error, color = EColors.Danger, fontSize = 13.sp)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = EColors.Accent)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSubmit(key) }, enabled = !busy && fileName != null) { Text("Bərpa et", color = EColors.Accent) } },
+        dismissButton = { TextButton(onClick = onCancel, enabled = !busy) { Text("Ləğv et", color = EColors.Muted) } },
     )
 }
 
@@ -143,7 +198,13 @@ private fun StrengthBar(strength: SecurityKeyPolicy.Strength, visible: Boolean) 
 
 /** Yeni açar sənədi: açar + vault.json nüsxəsi. Bağlananda açar yaddaşdan silinir. */
 @Composable
-fun KeyDocumentDialog(savedAs: String?, onSave: () -> Unit, onClose: () -> Unit) {
+fun KeyDocumentDialog(
+    savedAs: String?,
+    recoveryFileSavedAs: String?,
+    onSave: () -> Unit,
+    onSaveRecoveryFile: () -> Unit,
+    onClose: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = {},
         containerColor = EColors.Bg2,
@@ -158,6 +219,15 @@ fun KeyDocumentDialog(savedAs: String?, onSave: () -> Unit, onClose: () -> Unit)
                 )
                 if (savedAs != null) InfoBox(Icons.Outlined.CheckCircle, EColors.Accent, "Saxlanıldı: $savedAs")
                 else InfoBox(Icons.Outlined.WarningAmber, EColors.Amber, "Sənədsiz açarı unutsanız, fayllarınız bərpa olunmayacaq.")
+                Text(
+                    "Bərpa faylı (JSON) də açarı və vault.json-u ehtiva edir: Drive-dakı vault.json itsə və ya korlansa, tətbiq onu bu fayldan bərpa edir. " +
+                        "Onu da eyni qaydada təhlükəsiz yerdə saxlayın.",
+                    color = EColors.Muted, fontSize = 14.sp,
+                )
+                if (recoveryFileSavedAs != null) InfoBox(Icons.Outlined.CheckCircle, EColors.Accent, "Bərpa faylı saxlanıldı: $recoveryFileSavedAs")
+                TextButton(onClick = onSaveRecoveryFile) {
+                    Text(if (recoveryFileSavedAs == null) "Bərpa faylı saxla (JSON)" else "Bərpa faylını yenidən saxla", color = EColors.Accent)
+                }
             }
         },
         confirmButton = { TextButton(onClick = onSave) { Text(if (savedAs == null) "PDF saxla" else "Yenidən saxla", color = EColors.Accent) } },
