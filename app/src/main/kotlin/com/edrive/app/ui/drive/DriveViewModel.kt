@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import com.edrive.app.data.AccountException
 import com.edrive.app.data.AccountRepository
 import com.edrive.app.data.Session
-import com.edrive.app.data.VaultService
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.data.vault.DriveConnectionService
 import com.edrive.app.data.vault.DriveConnectionService.ConnectOutcome
@@ -80,7 +79,6 @@ data class DriveUi(
 class DriveViewModel @Inject constructor(
     private val session: Session,
     private val accounts: AccountRepository,
-    private val vaults: VaultService,
     private val connection: DriveConnectionService,
     private val monitor: RemoteVaultMonitor,
     private val driveAuth: DriveAuthorizer,
@@ -155,7 +153,7 @@ class DriveViewModel @Inject constructor(
                         restore(showProgress = true)
                     }
                     VaultPrompt.UnlockLocal -> {
-                        vaults.unlockWithKey(userId, key.toCharArray())
+                        connection.unlockLocal(key.toCharArray())
                         message("Vault açıldı")
                     }
                     VaultPrompt.ChangeKey -> {

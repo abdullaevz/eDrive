@@ -4,6 +4,7 @@ import com.edrive.app.data.VaultService
 import com.edrive.app.data.db.entity.UserEntity
 import com.edrive.app.drive.DriveClient
 import com.edrive.app.drive.DriveClientProvider
+import com.edrive.app.drive.DriveFile
 import com.edrive.app.drive.DriveLayout
 import com.edrive.app.util.AppLog
 import com.edrive.crypto.VaultHeader
@@ -72,7 +73,34 @@ class RemoteVaultMonitor @Inject constructor(
         }
     }
 
-    private suspend fun parse(api: DriveClient, fileId: String) = VaultHeader.fromJson(api.downloadBytes(fileId).decodeToString())
+    /** Kökdəki bütün `vault.json` faylları. Normalda bir dənədir; birdən çox olması qeyri-müəyyənlik yaradır. */
+    suspend fun vaultFiles(api: DriveClient, rootId: String): List<DriveFile> =
+        api.listChildren(rootId).filter { it.name == DriveLayout.VAULT_FILE && !it.isFolder }
+
+    /**
+     * Drive-da şifrəli fayl (`.edrv` / `.meta`) varmı. `vault.json` yoxdur, amma fayllar var — vault itib;
+     * belə halda yeni vault yaratmaq faylları həmişəlik açılmaz edə bilər.
+     */
+    suspend fun hasEncryptedFiles(api: DriveClient, rootId: String): Boolean {
+        var level = listOf(rootId)
+        var depth = 0
+        while (level.isNotEmpty() && depth <= DriveLayout.MAX_DEPTH) {
+            val next = mutableListOf<String>()
+            for (folderId in level) {
+                for (child in api.listChildren(folderId)) {
+                    when {
+                        child.isFolder -> next += child.id
+                        child.name.endsWith(".edrv") || child.name.endsWith(".meta") -> return true
+                    }
+                }
+            }
+            level = next
+            depth++
+        }
+        return false
+    }
+
+    suspend fun parse(api: DriveClient, fileId: String) = VaultHeader.fromJson(api.downloadBytes(fileId).decodeToString())
 
     companion object {
         const val JSON = "application/json"

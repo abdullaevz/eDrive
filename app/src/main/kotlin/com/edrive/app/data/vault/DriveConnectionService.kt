@@ -16,6 +16,7 @@ import com.edrive.app.drive.DriveLayout
 import com.edrive.app.util.AppLog
 import com.edrive.crypto.VaultHeader
 import com.edrive.crypto.wipe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -72,7 +73,11 @@ class DriveConnectionService @Inject constructor(
         val local = vaults.header(userId)
         val remote = monitor.locate(api, drive.rootId, local?.keyId)
         when {
-            remote == null && local == null -> ConnectOutcome.NeedsNewKey(drive)
+            remote == null && local == null -> {
+                // vault.json yoxdur, amma şifrəli fayllar var: yeni vault onları həmişəlik açılmaz edərdi
+                if (monitor.hasEncryptedFiles(api, drive.rootId)) throw AccountException(VAULT_LOST)
+                ConnectOutcome.NeedsNewKey(drive)
+            }
             remote == null -> {
                 api.uploadSmall(DriveLayout.VAULT_FILE, drive.rootId, local!!.toJson().toByteArray(), RemoteVaultMonitor.JSON)
                 complete(userId, drive)
@@ -126,7 +131,11 @@ class DriveConnectionService @Inject constructor(
 
     /**
      * Təhlükəsizlik açarının dəyişdirilməsi: eyni DEK yeni açarla sarılır (fayllar dəyişmir).
-     * Əvvəl Drive-dakı `vault.json` yenilənir, yalnız sonra yerli nüsxə — Drive həmişə ən yeni başlığı saxlayır.
+     *
+     * Əvvəl Drive-dakı `vault.json` oxunur: başqa cihazda artıq dəyişibsə, yerli nüsxə yenilənir və köhnə açar
+     * ən son başlıqla yoxlanılır (köhnə nüsxəli cihaz başqa cihazın dəyişikliyini silə bilməz). Drive-dakı vault
+     * başqadırsa və ya bir neçə `vault.json` varsa, dəyişmə dayandırılır.
+     * Sonra Drive-dakı `vault.json` yenilənir, yalnız sonra yerli nüsxə — Drive həmişə ən yeni başlığı saxlayır.
      */
     suspend fun changeKey(oldKey: CharArray, newKey: CharArray, confirm: CharArray): VaultHeader = withContext(Dispatchers.IO) {
         try {
@@ -140,13 +149,57 @@ class DriveConnectionService @Inject constructor(
         }
         val userId = session.requireUser().userId
         val user = users.byId(userId)?.takeIf { it.isDriveReady } ?: throw AccountException("Əvvəlcə Google Drive-a qoşulun")
-        val header = vaults.rewrap(userId, oldKey, newKey)
         val api = drives.forAccount(user.driveEmail!!)
-        val existing = api.findByName(DriveLayout.VAULT_FILE, user.driveRootFolderId!!)
-        api.uploadSmall(DriveLayout.VAULT_FILE, user.driveRootFolderId, header.toJson().toByteArray(), RemoteVaultMonitor.JSON, existing?.id)
+        val rootId = user.driveRootFolderId!!
+
+        var updatedFromRemote = false
+        val existingId = try {
+            val found = monitor.vaultFiles(api, rootId)
+            if (found.size > 1) throw AccountException(DUPLICATE_VAULT)
+            val remote = found.singleOrNull()?.let { monitor.parse(api, it.id) }
+            val local = vaults.header(userId)
+            if (remote != null && local != null) {
+                if (remote.keyId != local.keyId) throw AccountException(DIFFERENT_VAULT)
+                if (remote != local) {
+                    vaults.saveHeader(userId, remote) // açar başqa cihazda dəyişib
+                    updatedFromRemote = true
+                }
+            }
+            found.singleOrNull()?.id
+        } catch (e: Exception) {
+            oldKey.wipe()
+            newKey.wipe()
+            throw e
+        }
+
+        val header = try {
+            vaults.rewrap(userId, oldKey, newKey)
+        } catch (e: AccountException) {
+            if (updatedFromRemote) throw AccountException(KEY_CHANGED_ELSEWHERE) else throw e
+        }
+        api.uploadSmall(DriveLayout.VAULT_FILE, rootId, header.toJson().toByteArray(), RemoteVaultMonitor.JSON, existingId)
         vaults.saveHeader(userId, header)
         AppLog.i("vault", "Təhlükəsizlik açarı dəyişdirildi")
         header
+    }
+
+    /**
+     * Cihaz açarı itəndə lokal vault Təhlükəsizlik açarı ilə yenidən açılır. Əvvəl (şəbəkə varsa) Drive-dakı başlıq
+     * yerli nüsxəyə yazılır — açar başqa cihazda dəyişibsə, köhnə nüsxə köhnə açarı qəbul etməsin.
+     */
+    suspend fun unlockLocal(securityKey: CharArray) = withContext(Dispatchers.IO) {
+        val userId = session.requireUser().userId
+        val user = users.byId(userId)
+        if (user != null && user.isDriveReady && user.hasVault) {
+            try {
+                monitor.check(user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.w("vault", "Drive-dakı vault yoxlanılmadı, yerli nüsxə ilə açılır", e)
+            }
+        }
+        vaults.unlockWithKey(userId, securityKey)
     }
 
     /** Ayrılma zamanı itəcək fayllar: hələ Drive-a çatmamış olanlar (LOCAL-lar bilərəkdən sayılmır). */
@@ -182,7 +235,15 @@ class DriveConnectionService @Inject constructor(
         return ConnectOutcome.Connected(drive.email)
     }
 
-    private companion object {
-        val UNSYNCED = setOf(FileStatus.ENCRYPTING, FileStatus.PENDING, FileStatus.UPLOADING, FileStatus.FAILED)
+    companion object {
+        private val UNSYNCED = setOf(FileStatus.ENCRYPTING, FileStatus.PENDING, FileStatus.UPLOADING, FileStatus.FAILED)
+
+        const val VAULT_LOST = "Bu Google Drive-dakı \"${DriveLayout.ROOT_FOLDER}\" qovluğunda şifrəli fayllar var, amma vault.json yoxdur. " +
+            "Yeni vault yaradılsa, köhnə fayllar həmişəlik açılmaz ola bilər. Əvvəlcə vault.json-u Drive-ın zibil qutusundan bərpa edin " +
+            "(30 gün saxlanılır) və ya başqa qoşulu telefondan istifadə edin."
+        const val DUPLICATE_VAULT = "Drive-da bir neçə vault.json faylı var, hansının düzgün olduğu bilinmir. " +
+            "Əlavə nüsxələri Drive-da silib yenidən cəhd edin."
+        const val DIFFERENT_VAULT = "Drive-dakı vault bu telefondakından fərqlidir (başqa açar). Təhlükəsizlik üçün açar dəyişdirilmədi."
+        const val KEY_CHANGED_ELSEWHERE = "Təhlükəsizlik açarı başqa cihazda dəyişdirilib. Köhnə açar xanasına ən son açarı daxil edin."
     }
 }

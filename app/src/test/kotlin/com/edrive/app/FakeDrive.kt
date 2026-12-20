@@ -88,6 +88,9 @@ class FakeDrive(private val email: String = "natiq@gmail.com") : DriveClient, Dr
 
     fun folder(name: String, parent: String?) = create(name, parent, true, ByteArray(0))
 
+    /** Testlər üçün: Drive-a kənardan (başqa cihaz və ya istifadəçi) fayl əlavə edir. */
+    fun file(name: String, parent: String?, bytes: ByteArray) = create(name, parent, false, bytes)
+
     private fun Node.toFile() = DriveFile(id, name, bytes.size.toString(), if (folder) DriveClient.FOLDER_MIME else DriveClient.OCTET)
 }
 

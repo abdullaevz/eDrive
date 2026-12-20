@@ -2,6 +2,13 @@
 
 Format [Keep a Changelog](https://keepachangelog.com/) əsasındadır. Versiya nömrələri `MAJOR.MINOR.PATCH` formasındadır.
 
+## [Buraxılmamış]
+
+### Düzəldildi
+- Təhlükəsizlik açarını dəyişəndə Drive-dakı `vault.json` əvvəl oxunur. Başqa cihazda artıq dəyişibsə, köhnə nüsxəli cihaz onun dəyişikliyini silə bilmir; Drive-dakı vault başqadırsa və ya bir neçə `vault.json` varsa, dəyişmə dayandırılır.
+- Drive-da `vault.json` yoxdur, amma şifrəli fayllar var: yeni vault yaratmaq təklif edilmir, vəziyyət izah olunur (yeni vault köhnə faylları həmişəlik açılmaz edərdi).
+- Cihaz açarı itəndə lokal vault açılmazdan əvvəl Drive-dakı ən son başlıq götürülür (açar başqa cihazda dəyişibsə, köhnə açar qəbul olunmur).
+
 ## [1.2.0]
 
 Bu versiyada giriş və vault modeli dəyişir. 1.x hesabları ilk girişdə köhnə parolla bir dəfə keçid edir; vault, açar və fayllar dəyişmir.
