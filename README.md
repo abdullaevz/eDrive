@@ -211,8 +211,9 @@ Açıq olanların ən vacibləri (həll olunanlar [KNOWN_ISSUES.md](KNOWN_ISSUES
 
 ## 📝 Dəyişikliklər
 
-**Hazırkı buraxılış: 1.2.0.** Sonrakı (hələ buraxılmamış) dəyişikliklər:
+**Hazırkı buraxılış: 1.3.0 (önizləmə).** 1.2.0-ın üstünə quraşdırılır, məlumatlar qalır. Bu versiyada:
 
+- Yeni logo və tətbiq ikonu.
 - Açar başqa telefonda dəyişəndə bu telefon bağlanır və yeni açar tələb edir.
 - Bərpa faylı (JSON) və tətbiqdə bərpa. Açar sənədi və bərpa faylı birlikdə, məcburi saxlanılır.
 - Drive-da `vault.json` itəndə vault bağlanır, iki yolla bərpa olunur.

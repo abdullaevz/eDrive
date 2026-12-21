@@ -6,6 +6,10 @@ Format [Keep a Changelog](https://keepachangelog.com/) əsasındadır. Versiya n
 
 ## [Buraxılmamış]
 
+## [1.3.0] - 2026-12-21
+
+İlk buraxılış `v1.3-release-preview` kimi çıxır. 1.2.0-ın üstünə quraşdırılır (eyni paket adı və imza); verilənlər bazası, vault və `.edrv` formatı dəyişmir, məlumatlar qalır.
+
 ### Düzəldildi
 - Təhlükəsizlik açarını dəyişəndə Drive-dakı `vault.json` əvvəl oxunur. Başqa cihazda artıq dəyişibsə, köhnə nüsxəli cihaz onun dəyişikliyini silə bilmir; Drive-dakı vault başqadırsa və ya bir neçə `vault.json` varsa, dəyişmə dayandırılır.
 - Drive-da `vault.json` yoxdur, amma şifrəli fayllar var: yeni vault yaratmaq təklif edilmir, vəziyyət izah olunur (yeni vault köhnə faylları həmişəlik açılmaz edərdi).
@@ -15,6 +19,7 @@ Format [Keep a Changelog](https://keepachangelog.com/) əsasındadır. Versiya n
 - Bərpa faylı (`eDrive-berpa-….json`): açar sənədi (PDF) ilə birlikdə `vault.json` nüsxəsi və Təhlükəsizlik açarı (açıq mətnlə, istifadəçi məsuliyyəti) olan JSON fayl saxlanılır. Bir düymə ilə ikisi də `Download/eDrive-berpa/`-ya yazılır (Android 10+) və ya seçilən qovluğa; saxlamadan pəncərəni bağlamaq olmur. Hesab menyusundan ("Bərpa fayllarını saxla") cari açarı təsdiqləyib istənilən vaxt yenidən saxlamaq olar. Drive-dakı `vault.json` itibsə və ya korlanıbsa, tətbiq onu bu fayldan bərpa edir (kilid pəncərəsində "Bərpa faylından" və ya Drive-da `vault.json` yoxdursa qoşulanda). Fayl yoxlanılır (açar başlığı açmalı, eyni vault olmalı, yeni cihazda açar Drive-dakı faylları açmalıdır). Açar faylda yoxdursa, əl ilə yazılır. Açar sənədi PDF-indəki təlimat bununla əvəz olundu.
 
 ### Dəyişdi
+- Yeni logo və tətbiq ikonu (adaptiv ikon: ön plan, ağ fon və Android 13+ mövzulu ikon üçün monoxrom qat). `README.md` başlığında da göstərilir.
 - Təhlükəsizlik açarı başqa cihazda dəyişdirilibsə (Drive-dakı `vault.json` fərqlidir), digər cihaz artıq işləməyə davam etmir: vault bağlanır, cihazdakı açar silinir və yeni açar soruşulur (PIN ilə yenidən girişdə də). Açar Drive-dakı başlığa qarşı yoxlanılır. Yükləmə növbəsindəki şifrəli fayllar yüklənməyə davam edir. Yoxlama açılışda və yükləmə zamanı eyni yerdə aparılır, bildiriş artıq itmir.
 
 ## [1.2.0]

@@ -2,7 +2,7 @@
 
 > 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
 
-Analiz tarixi: 2026-10-06 (v0.1.0), yenilənib: 2026-10-07 (v1.2.0). Hər bənd üçün: problem → təklif olunan həll. Prioritet: 🔴 yüksək · 🟡 orta · 🟢 aşağı. ~~Üstündən xətt çəkilmiş~~ bəndlər həll olunub.
+Analiz tarixi: 2026-10-06 (v0.1.0), yenilənib: 2026-12-21 (v1.3.0). Hər bənd üçün: problem → təklif olunan həll. Prioritet: 🔴 yüksək · 🟡 orta · 🟢 aşağı. ~~Üstündən xətt çəkilmiş~~ bəndlər həll olunub.
 
 ## 1.2.0 modelindən qalan risklər
 
