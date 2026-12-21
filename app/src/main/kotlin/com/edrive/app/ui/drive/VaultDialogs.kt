@@ -81,6 +81,9 @@ fun SecurityKeyDialog(
             "Vault bağlıdır: bu cihazda saxlanılan açar əlçatan deyil (məs. telefonun təhlükəsizlik ayarları dəyişib) və ya " +
             "Təhlükəsizlik açarı başqa cihazda dəyişdirilib. Ən son Təhlükəsizlik açarını daxil edin. " +
             "Açar düzgündür, amma açılmırsa, Drive-dakı vault.json korlanıb ola bilər — bərpa faylından istifadə edin."
+        VaultPrompt.VaultMissing -> "Drive-da vault.json tapılmadı" to
+            "Google Drive-dakı vault.json faylı silinib və ya yoxdur, ona görə vault bağlandı. Təhlükəsizlik açarını daxil etsəniz, " +
+            "bu telefondakı nüsxə Drive-a yenidən yazılacaq. Başqa nüsxə (məs. köhnə açarla) lazımdırsa, bərpa faylından istifadə edin."
         VaultPrompt.ChangeKey -> "Təhlükəsizlik açarını dəyiş" to
             "Fayllar yenidən şifrələnmir — yalnız açar dəyişir. Digər cihazlar dəyişikliyi görəndə yeni açarı soruşacaq. " +
             "Köhnə açar sənədini məhv edin."
@@ -126,7 +129,7 @@ fun SecurityKeyDialog(
             }
         },
         dismissButton = {
-            if (prompt != VaultPrompt.UnlockLocal) TextButton(onClick = onCancel, enabled = !busy) { Text("Ləğv et", color = EColors.Muted) }
+            if (prompt != VaultPrompt.UnlockLocal && prompt != VaultPrompt.VaultMissing) TextButton(onClick = onCancel, enabled = !busy) { Text("Ləğv et", color = EColors.Muted) }
             else if (onRestore != null) TextButton(onClick = onRestore, enabled = !busy) { Text("Bərpa faylından", color = EColors.Muted) }
         },
     )

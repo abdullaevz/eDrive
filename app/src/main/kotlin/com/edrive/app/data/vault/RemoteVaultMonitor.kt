@@ -30,14 +30,14 @@ class VaultLostException(val drive: DriveConnectionService.PendingDrive) : Excep
  * Drive-dakı `vault.json`-un oxunması və yerli nüsxə ilə müqayisəsi (`keyId` ilə — vault-u açmadan):
  *  - eyni `keyId`, fərqli başlıq → açar başqa cihazda dəyişib: vault bağlanır, yeni açar tələb olunur;
  *  - fərqli `keyId` → Drive-dakı vault başqadır, bu cihaz ora yükləməməlidir;
- *  - `vault.json` yoxdur → yerli nüsxədən bərpa olunur.
+ *  - `vault.json` yoxdur → vault bağlanır; açarla yerli nüsxədən və ya bərpa faylından bərpa olunur.
  */
 @Singleton
 class RemoteVaultMonitor @Inject constructor(
     private val drives: DriveClientProvider,
     private val vaults: VaultService,
 ) {
-    enum class Status { SAME, KEY_CHANGED, DIFFERENT_VAULT, RESTORED }
+    enum class Status { SAME, KEY_CHANGED, DIFFERENT_VAULT, VAULT_MISSING }
 
     suspend fun read(api: DriveClient, rootId: String): VaultHeader? =
         api.findByName(DriveLayout.VAULT_FILE, rootId)?.let { parse(api, it.id) }
@@ -69,9 +69,11 @@ class RemoteVaultMonitor @Inject constructor(
         val remote = read(api, rootId)
         return when {
             remote == null -> {
-                api.uploadSmall(DriveLayout.VAULT_FILE, rootId, local.toJson().toByteArray(), JSON)
-                AppLog.w("vault", "Drive-da vault.json yox idi — yerli nüsxədən bərpa olundu")
-                Status.RESTORED
+                // vault.json silinib: səssiz yenidən yazılmır (köhnə cihaz silinmiş faylı canlandırmasın). Vault bağlanır;
+                // istifadəçi açarla yerli nüsxədən və ya bərpa faylından bərpa edir ([DriveConnectionService.unlockLocal]).
+                vaults.lockUntilKeyEntered(user.id)
+                AppLog.w("vault", "Drive-da vault.json tapılmadı — vault bağlandı, bərpa tələb olunur")
+                Status.VAULT_MISSING
             }
             remote.keyId != local.keyId -> Status.DIFFERENT_VAULT
             remote == local -> Status.SAME

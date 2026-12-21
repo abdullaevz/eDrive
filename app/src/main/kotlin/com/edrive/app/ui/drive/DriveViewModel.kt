@@ -65,15 +65,17 @@ sealed interface VaultPrompt {
     data class EnterKey(val drive: PendingDrive, val remote: VaultHeader) : VaultPrompt
     /** Cihaz açarı əlçatan deyil — lokal vault açarla yenidən açılır. */
     data object UnlockLocal : VaultPrompt
+    /** Drive-da vault.json tapılmadı (silinib): vault bağlanıb; açarla yerli nüsxədən və ya bərpa faylından bərpa olunur. */
+    data object VaultMissing : VaultPrompt
     /** Ayarlarda açarın dəyişdirilməsi. */
     data object ChangeKey : VaultPrompt
     /** Hesab menyusundan bərpa fayllarını yenidən saxlamaq: cari açar təsdiqlənir. */
     data object ExportRecovery : VaultPrompt
     /**
      * Bərpa faylından vault-un bərpası. [drive] — Drive-da vault.json yoxdur və Drive hələ qoşulmayıb;
-     * `null` — vault bağlıdır (Drive qoşuludur).
+     * `null` — vault bağlıdır (Drive qoşuludur); [back] — ləğv edəndə qayıdılan açar dialoqu.
      */
-    data class RestoreFile(val drive: PendingDrive?) : VaultPrompt
+    data class RestoreFile(val drive: PendingDrive?, val back: VaultPrompt = UnlockLocal) : VaultPrompt
 }
 
 sealed interface DriveEvent {
@@ -144,10 +146,9 @@ class DriveViewModel @Inject constructor(
         // Vault sessiyadan ayrılıb (məs. açar başqa cihazda dəyişib və yükləmə yoxlaması bunu gördü): açar soruşulur
         viewModelScope.launch {
             session.state.collect { s ->
-                if (s != null && !s.hasVault && _ui.value.prompt == null &&
-                    accounts.observeUser(userId).first()?.hasVault == true
-                ) {
-                    _ui.update { it.copy(prompt = VaultPrompt.UnlockLocal, promptError = null) }
+                if (s != null && !s.hasVault && accounts.observeUser(userId).first()?.hasVault == true) {
+                    // prompt yoxlanışı yeniləmə daxilindədir: başqa sorğu (məs. VaultMissing) üzərinə yazılmasın
+                    _ui.update { if (it.prompt == null) it.copy(prompt = VaultPrompt.UnlockLocal, promptError = null) else it }
                 }
             }
         }
@@ -193,9 +194,9 @@ class DriveViewModel @Inject constructor(
                         _ui.update { it.copy(prompt = null) } // açar qəbul olundu — dialoq bağlanır, bərpa gedişi göstərilir
                         restore(showProgress = true)
                     }
-                    VaultPrompt.UnlockLocal -> {
+                    VaultPrompt.UnlockLocal, VaultPrompt.VaultMissing -> {
                         connection.unlockLocal(key.toCharArray())
-                        message("Vault açıldı")
+                        message(if (prompt == VaultPrompt.VaultMissing) "Vault açıldı, vault.json Drive-a yenidən yazıldı" else "Vault açıldı")
                     }
                     VaultPrompt.ChangeKey -> {
                         val header = connection.changeKey(old.toCharArray(), key.toCharArray(), confirm.toCharArray())
@@ -228,7 +229,7 @@ class DriveViewModel @Inject constructor(
         pendingRecoveryText = null
         _ui.update {
             it.copy(
-                prompt = if (p is VaultPrompt.RestoreFile && p.drive == null) VaultPrompt.UnlockLocal else null,
+                prompt = if (p is VaultPrompt.RestoreFile && p.drive == null) p.back else null,
                 promptError = null, recoveryFileName = null,
             )
         }
@@ -237,7 +238,10 @@ class DriveViewModel @Inject constructor(
     /** Açar dialoqundan: bərpa faylı ilə bərpa. */
     fun startRestore() {
         pendingRecoveryText = null
-        _ui.update { it.copy(prompt = VaultPrompt.RestoreFile(null), promptError = null, recoveryFileName = null) }
+        _ui.update {
+            val back = it.prompt?.takeIf { p -> p == VaultPrompt.VaultMissing } ?: VaultPrompt.UnlockLocal
+            it.copy(prompt = VaultPrompt.RestoreFile(null, back), promptError = null, recoveryFileName = null)
+        }
     }
 
     /** Seçilmiş bərpa faylı oxunur (kiçik mətn faylıdır); açarla birlikdə [submitRestore]-da yoxlanılır. */
@@ -382,7 +386,10 @@ class DriveViewModel @Inject constructor(
             RemoteVaultMonitor.Status.KEY_CHANGED -> message("Təhlükəsizlik açarı başqa cihazda dəyişdirilib — yeni açarı daxil edin")
             RemoteVaultMonitor.Status.DIFFERENT_VAULT ->
                 message("Drive-dakı vault dəyişib (başqa açar) — təhlükəsizlik üçün yükləmə dayandırıldı")
-            RemoteVaultMonitor.Status.RESTORED -> message("Drive-da vault.json yox idi — bu cihazdakı nüsxədən bərpa olundu")
+            RemoteVaultMonitor.Status.VAULT_MISSING -> {
+                message("Drive-da vault.json tapılmadı — vault bağlandı, bərpa edin")
+                _ui.update { it.copy(prompt = VaultPrompt.VaultMissing, promptError = null) }
+            }
             RemoteVaultMonitor.Status.SAME -> Unit
         }
     }

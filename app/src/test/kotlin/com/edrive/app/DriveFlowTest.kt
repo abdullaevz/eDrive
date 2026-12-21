@@ -232,14 +232,25 @@ class DriveFlowTest {
         phone.close()
     }
 
-    @Test fun missingVaultJsonIsRestoredFromLocalCopy() = runBlocking {
+    /** vault.json silinib: səssiz yenidən yazılmır, vault bağlanır; düzgün açarla yerli nüsxə Drive-a qayıdır. */
+    @Test fun missingVaultJsonLocksTheVaultAndRestoresFromLocalCopyWithTheKey() = runBlocking {
         val drive = FakeDrive()
         val phone = TestPhone(ctx, drive)
         phone.register("natiq")
-        connectNew(phone, "bərpa yoxlaması açarı")
+        val key = "bərpa yoxlaması açarı"
+        connectNew(phone, key)
         val original = remoteHeader(drive)
         drive.nodes.values.removeAll { it.name == DriveLayout.VAULT_FILE }
-        assertEquals(RemoteVaultMonitor.Status.RESTORED, phone.monitor.check(phone.db.users().byUsername("natiq")!!))
+
+        assertEquals(RemoteVaultMonitor.Status.VAULT_MISSING, phone.monitor.check(phone.db.users().byUsername("natiq")!!))
+        assertTrue("açarsız heç nə yazılmır", drive.nodes.values.none { it.name == DriveLayout.VAULT_FILE })
+        assertFalse(phone.session.current!!.hasVault)
+
+        assertThrows(AccountException::class.java) { runBlocking { phone.connection.unlockLocal("yanlış açar 123456".toCharArray()) } }
+        assertTrue("yanlış açarla da yazılmır", drive.nodes.values.none { it.name == DriveLayout.VAULT_FILE })
+
+        phone.connection.unlockLocal(key.toCharArray())
+        assertTrue(phone.session.current!!.hasVault)
         assertEquals(original, remoteHeader(drive))
         phone.close()
     }

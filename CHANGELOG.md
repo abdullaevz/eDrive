@@ -26,7 +26,7 @@ Bu versiyada giriş və vault modeli dəyişir. 1.x hesabları ilk girişdə kö
 - İki PDF sənədi: PIN sənədi (qeydiyyatda) və Təhlükəsizlik açarı sənədi (açar + `vault.json` nüsxəsi).
 - Qovluqlar: `eDrive Storage` daxilində real Drive alt qovluqları (5 səviyyəyə qədər) — yaratma, ad dəyişmə, faylları köçürmə, silmə (boş; içindəkiləri üst qovluğa köçürərək; içindəkilərlə birlikdə — Drive zibilinə). Qovluq adları Drive-da açıq mətndir.
 - Problemli fayllar bildirişi: Drive-a çatmayan fayllar üçün nişan, siyahı və hərəkətlər (yenidən cəhd, hamısını yenidən cəhd, şifrəsiz saxla, sil).
-- Drive-dakı `vault.json` hər açılışda yerli nüsxə ilə müqayisə olunur: başqa vault-a dəyişibsə yükləmə dayandırılır, silinibsə yerli nüsxədən bərpa olunur.
+- Drive-dakı `vault.json` hər açılışda yerli nüsxə ilə müqayisə olunur: başqa vault-a dəyişibsə yükləmə dayandırılır, silinibsə vault bağlanır, "vault.json tapılmadı" pəncərəsi açılır və açarla yerli nüsxədən və ya bərpa faylından bərpa olunur (artıq səssiz yenidən yazılmır).
 - Bir telefonda bir neçə hesab eyni Google Drive-a qoşula bilər (eyni vault və fayllar).
 - Mövcud vault-a qoşulanda açar qəbul olunan kimi dialoq bağlanır və faylların bərpası irəliləyiş kartı ilə göstərilir ("31 / 48 fayl", zolaq, faiz).
 - Qovluqlar fayllar kimi seçilir (uzun basma, "hamısını seç"). Seçim panelindən qovluq və faylları birlikdə köçürmək, qovluğun adını dəyişmək və qovluqları silmək olar. Qovluq içindəkilərlə birlikdə köçür; öz içinə köçürmək, dərinlik limitini aşmaq və eyni ad qadağandır.

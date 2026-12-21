@@ -191,9 +191,11 @@ class DriveConnectionService @Inject constructor(
         val user = users.byId(userId)
         val local = vaults.header(userId)
         var remote: VaultHeader? = null
+        var remoteMissing = false // Drive oxundu və vault.json yoxdur (oflayn/xəta bura aid deyil)
         if (user != null && user.isDriveReady && user.hasVault) {
             try {
                 remote = monitor.readRemote(user)
+                remoteMissing = remote == null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -203,6 +205,13 @@ class DriveConnectionService @Inject constructor(
         if (remote != null && local != null && remote.keyId == local.keyId) {
             vaults.adopt(userId, remote, securityKey)
         } else {
+            if (remoteMissing && local != null) {
+                // Drive-da vault.json yoxdur: açar yerli nüsxəyə qarşı yoxlanılır, sonra nüsxə Drive-a yazılır
+                vaults.unlock(local, securityKey.copyOf()).wipe()
+                val api = drives.forAccount(checkNotNull(user!!.driveEmail))
+                api.uploadSmall(DriveLayout.VAULT_FILE, checkNotNull(user.driveRootFolderId), local.toJson().toByteArray(), RemoteVaultMonitor.JSON)
+                AppLog.i("vault", "Drive-da vault.json yox idi — yerli nüsxədən bərpa olundu")
+            }
             vaults.unlockWithKey(userId, securityKey)
         }
     }
