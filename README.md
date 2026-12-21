@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🔐 eDrive
+<img src="docs/logo.png" alt="eDrive logosu" width="120">
+
+# eDrive
 
 **Fayllarınız telefonunuzda şifrələnir, yalnız öz Google Drive-ınıza yüklənir.**
 Ayrıca server yoxdur. Açar yalnız sizdə qalır.
