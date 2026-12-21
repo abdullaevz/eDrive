@@ -1,5 +1,7 @@
 # Yeni versiya necə çıxarılır
 
+> 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
+
 Release APK debug ilə eyni koddan yığılır. Fərq: imza, paket adı (`com.edrive.app`) və kodun sıxılmasıdır.
 
 ## Bir dəfəlik

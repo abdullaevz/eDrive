@@ -1,6 +1,8 @@
 # eDrive — İstifadə şərtləri
 
-Son yenilənmə: 2026-10-07
+> 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
+
+Son yenilənmə: 2026-12-21
 
 eDrive tətbiqini quraşdırmaqla və ya istifadə etməklə bu şərtlərlə razılaşırsınız.
 
@@ -13,7 +15,7 @@ eDrive fayllarınızı telefonda şifrələyib **sizin öz Google Drive hesabın
 - **PIN** yalnız bu telefonda proqramı açır. Fayllarınız PIN ilə şifrələnmir.
 - **Təhlükəsizlik açarı** Google Drive-a ilk qoşulanda təyin edilir və şifrələmə açarı ondan yaradılır. Açar heç yerdə saxlanılmır və tərtibatçı onu bərpa edə bilməz.
 - **Təhlükəsizlik açarını unutsanız və açar sənədini itirsəniz, şifrələnmiş fayllarınıza bir daha çıxış mümkün olmayacaq.** Bu, təhlükəsizlik dizaynının nəticəsidir.
-- Açar sənədi (PDF) açarı açıq mətnlə saxlayır və faylları tək başına aça bilər. PIN, açar və sənədləri təhlükəsiz saxlamaq sizin məsuliyyətinizdir.
+- Açar sənədi (PDF) və bərpa faylı (JSON) açarı açıq mətnlə saxlayır və faylları tək başına aça bilər. Onları saxlamaq (və açar dəyişəndən sonra köhnələri məhv etmək) sizin məsuliyyətinizdir, ətraflı: [USER_RESPONSIBILITY.md](USER_RESPONSIBILITY.md). PIN, açar və sənədləri təhlükəsiz saxlamaq sizin məsuliyyətinizdir.
 - Google Drive-da yaratdığınız qovluqların adları şifrələnmir.
 
 ## 3. Sizin məsuliyyətiniz

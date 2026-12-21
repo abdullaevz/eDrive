@@ -1,5 +1,7 @@
 # Məlum problemlər və gələcək işlər
 
+> 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
+
 Analiz tarixi: 2026-10-06 (v0.1.0), yenilənib: 2026-10-07 (v1.2.0). Hər bənd üçün: problem → təklif olunan həll. Prioritet: 🔴 yüksək · 🟡 orta · 🟢 aşağı. ~~Üstündən xətt çəkilmiş~~ bəndlər həll olunub.
 
 ## 1.2.0 modelindən qalan risklər
@@ -63,7 +65,7 @@ Məzmun, ad və miniatür şifrəlidir; amma kənardan görünür: istifadəçin
 - ~~🟡 Qovluq adında istifadəçi adı~~ 1.2.0: `eDrive Storage/<istifadəçi adı>` artıq yoxdur, vault kökdədir (1.x qovluğu istifadəçi qovluğu kimi qalır).
 - 🟡 `.meta`-nı sabit ölçüyə doldur (`ItemManifest`-ə `pad` sahəsi, `ignoreUnknownKeys` buna icazə verir; `.edrv` formatı dəyişmir).
 - 🟢 `.edrv` ölçüsünü yuvarlaqlaşdırmaq → yeni format `v2` tələb edir (Spring Boot uyğunluğu pozulur; ayrıca qərar).
-- 🟡 README/PRIVACY dəqiqləşdirilsin: "fayl adları görünmür" natamamdır; istifadəçi adı, say, ölçü və vaxtlar görünür.
+- ~~🟡 README/PRIVACY dəqiqləşdirilsin~~ 2026-12-21: PRIVACY.md və README.md-də kənardan görünənlər (qovluq adları, say, ölçü, vaxtlar) yazılıb.
 - 🟢 Bütövlük: Drive-a yazma çıxışı olan şəxs faylı silə və ya eyni ID-nin köhnə versiyasını geri qoya bilər (GCM bunu aşkarlamır) → `.meta`-da versiya sayğacı.
 
 ## Yükləmə / Drive

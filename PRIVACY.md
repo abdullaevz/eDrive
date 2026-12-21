@@ -1,6 +1,8 @@
 # eDrive — Məxfilik siyasəti
 
-Son yenilənmə: 2026-10-05
+> 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
+
+Son yenilənmə: 2026-12-21
 
 eDrive istifadəçinin fayllarını telefonda şifrələyib yalnız **istifadəçinin öz Google Drive-ına** yükləyən açıq mənbəli Android tətbiqidir. Tətbiqin öz serveri yoxdur.
 
@@ -11,9 +13,11 @@ Tətbiqin tərtibatçısı **heç bir məlumat toplamır, saxlamır və üçünc
 ## Məlumatlar harada saxlanılır?
 
 - **Telefonda:** istifadəçi adı, PIN-in yoxlama dəyəri (PIN-in özü saxlanılmır), vault başlığının nüsxəsi, telefonun Keystore açarı ilə qorunan vault açarı, şifrələnmiş fayllar və miniatürlər. Hamısı tətbiqin qapalı yaddaşındadır və Android ehtiyat nüsxəsinə daxil edilmir.
-- **İstifadəçinin Google Drive-ında:** `eDrive Storage` qovluğunda `vault.json` (sirr ehtiva etmir) və yalnız **şifrələnmiş** fayllar. Fayl adları və məzmunu Drive-da açıq görünmür. İstifadəçinin özü yaratdığı alt qovluqların **adları** Drive-da açıq mətndir.
+- **İstifadəçinin Google Drive-ında:** `eDrive Storage` qovluğunda `vault.json` (sirr ehtiva etmir) və yalnız **şifrələnmiş** fayllar. Fayl adları və məzmunu Drive-da açıq görünmür. İstifadəçinin özü yaratdığı alt qovluqların **adları** Drive-da açıq mətndir. Kənardan həmçinin fayl sayı, təxmini ölçü və yükləmə/silmə vaxtları görünə bilər (məzmun, fayl adı və miniatür görünmür).
 
-PIN, Təhlükəsizlik açarı və şifrələmə açarları telefondan kənara göndərilmir. Təhlükəsizlik açarı itirilərsə (və açar sənədi yoxdursa), faylları bərpa etmək mümkün deyil.
+PIN, Təhlükəsizlik açarı və şifrələmə açarları telefondan kənara göndərilmir. Təhlükəsizlik açarı itirilərsə (və açar sənədi ilə bərpa faylı yoxdursa), faylları bərpa etmək mümkün deyil.
+
+**Bərpa sənədləri.** Açar sənədi (PDF) və bərpa faylı (JSON) açarı açıq mətnlə ehtiva edir. Onları tətbiq yalnız telefonda, sizin seçdiyiniz yerə (`Download/eDrive-berpa/` və ya seçdiyiniz qovluq) yazır, heç yerə göndərmir. Bəzi telefonlar `Downloads`-u avtomatik buluda sinxronlaşdırır: bunu yoxlayın. Ətraflı: [USER_RESPONSIBILITY.md](USER_RESPONSIBILITY.md).
 
 ## Telefon icazələri (foto və video)
 

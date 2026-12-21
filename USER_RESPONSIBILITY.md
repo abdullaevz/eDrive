@@ -1,5 +1,7 @@
 # eDrive — istifadəçi məsuliyyəti
 
+> 🏠 [README](README.md) · 👤 [İstifadəçi məsuliyyəti](USER_RESPONSIBILITY.md) · 🔒 [Məxfilik](PRIVACY.md) · 📜 [Şərtlər](TERMS.md) · 📝 [Dəyişikliklər](CHANGELOG.md) · ⚠️ [Məlum problemlər](KNOWN_ISSUES.md) · 🚀 [Release](RELEASING.md)
+
 Son yenilənmə: 2026-12-21. Hüquqi şərtlər üçün [TERMS.md](TERMS.md), məlumatların necə işləndiyi üçün [PRIVACY.md](PRIVACY.md).
 
 ## Əsas prinsip
@@ -76,7 +78,7 @@ DEK dəyişmir. Ona görə:
 |---|---|
 | Açarı unutdunuz, PDF və ya JSON var | Bərpa olunur (açar sənəddədir) |
 | Açarı unutdunuz, sənəd yoxdur, qoşulu telefon var | Telefon işləməyə davam edir, açarı sənədə yazın. Yeni telefonda qoşula bilməzsiniz |
-| `vault.json` Drive-dan silinib, qoşulu telefon var | Tətbiq açılanda öz nüsxəsini geri yazır |
+| `vault.json` Drive-dan silinib, qoşulu telefon var | Telefon bağlanır, "vault.json tapılmadı" pəncərəsi açılır. Açarı yazsanız, telefondakı nüsxə Drive-a qayıdır; açar yoxdursa bərpa faylı lazımdır |
 | `vault.json` silinib, qoşulu telefon yoxdur, bərpa faylı və ya PDF var | Bərpa olunur |
 | `vault.json` silinib, Drive-ın zibil qutusunda qalır | Zibil qutusundan qaytarın (adətən 30 gün) |
 | `vault.json` silinib, telefon, bərpa faylı və PDF yoxdur | Parolu bilsəniz də **bərpa mümkün deyil**, DEK yalnız orada idi |
@@ -87,9 +89,9 @@ DEK dəyişmir. Ona görə:
 - Drive-a yazma çıxışı olan şəxs `vault.json`-u korlasa, telefonlar kilidlənir. Bərpa faylından düzəldilir.
 - Drive-da `vault.json` silinsə, vault bağlanır; açarla yerli nüsxədən və ya bərpa faylından bərpa olunur.
 - Açar dəyişdiyini aşkarlama mexanizmi sadədir (başlıq fərqi), sayğac gələcəkdə əlavə olunacaq.
-- Bərpa və ixrac ekranları real cihazda yoxlanılmayıb. Tətbiq “olduğu kimi” verilir.
+- Bərpa və ixrac ekranlarının bir hissəsi real cihazda yoxlanılıb (açar dəyişməsi, "vault.json tapılmadı"); fayl yazması testlərlə örtülməyib. Tətbiq “olduğu kimi” verilir.
 
-Tam siyahı: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Tam siyahı: [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Ümumi baxış: [README.md](README.md).
 
 ## Qısa yoxlama siyahısı
 
